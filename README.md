@@ -54,6 +54,15 @@ The asymmetric rates are intentional: repeated performative, fearful, or numb co
 4. **Witness Flag (w)** — becomes true only when a knot serves another person and that person recognizes it.
 5. **Shadow** — the next thread revealed by a closed knot.
 
+## Doctrine Candidates — Under Review
+
+The following proposals are available for adversarial review. They are not ratified doctrine and do not amend the certified `rc.4` release:
+
+- [Interpretive Integrity — Candidate](INTERPRETIVE-INTEGRITY-CANDIDATE.md): requires an explicit evidentiary bridge between an observed event and the interpretation assigned to it.
+- [Prediction Accountability — Candidate](PREDICTION-ACCOUNTABILITY-CANDIDATE.md): makes testable predictions answerable to predeclared contrary conditions and revision costs.
+
+Both candidates are designed to fit the existing Prediction → Action → Evaluation → Attestation sequence. Their open ratification questions are recorded in the documents. If either adds no distinct control beyond existing doctrine, integration or rejection is preferable to unnecessary expansion.
+
 ## Action Resolution
 
 Action Resolution carries the highest identification the evidence supports into a concrete action. Use the highest level that can guide an act sufficient to close the identified thread within the user's authority and current constraints. The higher purpose can still orient the choice when it reaches beyond what the present knot can accomplish.
