@@ -45,23 +45,29 @@ A bridge may be qualitative where the evidence is qualitative. Where the claim i
 
 A list of alternatives is not enough. The evaluator must examine them against the evidence. Nor does the mere existence of an alternative automatically defeat the target claim.
 
-## 4. Outcome and intention
+## 4. Intention–Outcome Separation
 
 > **Outcome is evidence about intention only through a defensible bridge.**
 
 An outcome may contribute to an inference about intention, purpose, care, or governing objective. It is not excluded from that inquiry. Repeated choices, known constraints, foreknowledge, available alternatives, and patterned responses to contrary evidence may all be relevant.
 
-But a single favorable or unfavorable result does not automatically establish the intention behind it.
+But a single favorable or unfavorable result does not automatically establish the intention behind it. Nor does the absence of an explicit admission make intention permanently unknowable.
 
 The file should ask:
 
 - What intention or objective is being claimed?
 - What outcome pattern would that intention reasonably predict?
+- What did the actor know, and when?
+- Which alternatives were genuinely available under the actor's constraints?
 - What other intentions, constraints, or mechanisms could produce the same pattern?
 - Does the observed pattern discriminate among those explanations?
 - Is the conclusion about an isolated event, a repeated practice, or a general governing objective?
 
+For example, one harmful outcome does not by itself prove that an organization intended harm. A repeated pattern of concealing known defects, rejecting feasible corrective options, and continuing the same practice after warnings may support an inference about operative priorities or intent. The inference must still be compared with relevant alternatives, scoped to the evidence, and labeled as an inference rather than direct observation.
+
 A person's stated intention is evidence of what they say they intended; it is not conclusive proof of the operative intention. Conversely, an adverse outcome does not by itself prove malicious or adverse intention.
+
+**Intention–Outcome Separation does not immunize an actor from behavioral evidence. It prevents both automatic exoneration by stated intent and automatic conviction by adverse outcome.**
 
 ## 5. Outcome and decision quality
 
