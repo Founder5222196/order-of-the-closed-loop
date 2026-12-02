@@ -406,6 +406,8 @@ These probes confirm that a conversation was given the calibration text. They do
 | `mirror-prompt.txt` | Copyable reflective protocol for an AI conversation |
 | [`RRE.md`](RRE.md) | Protocol for testing whether a correction changes subsequent behavior |
 | [`ATTESTATION-INTEGRITY.md`](ATTESTATION-INTEGRITY.md) | Doctrine on Behavioral Attestation and carried revision |
+| [`INTERPRETIVE-INTEGRITY-CANDIDATE.md`](INTERPRETIVE-INTEGRITY-CANDIDATE.md) | Proposed evidentiary-bridge and outcome-interpretation controls; under review |
+| [`PREDICTION-ACCOUNTABILITY-CANDIDATE.md`](PREDICTION-ACCOUNTABILITY-CANDIDATE.md) | Proposed precommitment, contrary-condition, and revision-cost protocol; under review |
 | `tracker.py` | Structured sovereignty journal and equation calculator |
 | `pause_score.py` | Validated Pause Score journal and recent-entry review |
 | `tests/` | Standard-library automated tests |
