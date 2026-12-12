@@ -1,0 +1,50 @@
+# Commercial Licensing
+
+The Order of the Closed Loop — framework, documentation, prompts, code, and
+exhibits in this repository — is licensed for **non-commercial use only**
+under [CC BY-NC-SA 4.0](LICENSE). Commercial use is **not** granted by that
+license.
+
+## What counts as commercial use
+
+Commercial use includes, without limitation:
+
+- Use in or for a business, product, or service, whether sold or provided
+  free as part of a commercial offering
+- Internal use within a for-profit organization, including internal tools,
+  training, evaluation, and process design
+- Incorporation into software, SaaS, APIs, or agent systems offered to
+  customers or users
+- Use in training, fine-tuning, evaluating, or aligning AI/ML models or
+  agent systems for commercial purposes
+- Consulting, coaching, certification, or educational offerings sold for a fee
+  that are based on this framework
+- Any use primarily intended for or directed toward commercial advantage or
+  monetary compensation
+
+If your use is commercial, you need a separate paid license from the rights
+holder **before** use.
+
+## How to obtain a commercial license
+
+Contact the rights holder, Tarnue Tyler (GitHub: Founder5222196), through
+this repository. Commercial licenses are granted in writing, for a fee, on
+terms agreed with the rights holder. No commercial rights are granted by
+implication, by possession of a copy, or by prior non-commercial use.
+
+## Name and terms
+
+"The Order of the Closed Loop," "Closed Loop" as used for this framework, and
+its doctrine terms (including Attestation Integrity, Agency Integrity, and
+the attested reference) identify this work and its author. The CC license
+does not grant trademark rights. Do not use the name or terms to imply
+endorsement, certification, or affiliation without written permission.
+Attribution under the CC license must credit the author by name and link to
+this repository; attribution is not endorsement in either direction.
+
+## Reservation of rights
+
+All rights not expressly granted by CC BY-NC-SA 4.0 are reserved. Prior
+public availability of this work, and the timestamps in this repository's
+history, establish authorship and priority; they do not grant commercial
+rights to any party.

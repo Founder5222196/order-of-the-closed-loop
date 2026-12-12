@@ -13,3 +13,12 @@ Unless a file states otherwise, the framework, documentation, prompts, and origi
 When sharing an adaptation, identify that changes were made and distribute the adaptation under the same or a compatible ShareAlike license. Commercial use is not granted by this license; request separate permission from the repository owner.
 
 The repository name, doctrine terms, and attribution do not imply endorsement of adaptations or downstream uses.
+
+## Commercial use
+
+Commercial use — including internal business use, SaaS or product
+incorporation, consulting or training offerings, and AI/ML training or
+evaluation for commercial purposes — is not granted by CC BY-NC-SA 4.0 and
+requires a separate paid license from the rights holder, Tarnue Tyler. See
+[COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md). The work's name and doctrine
+terms are not licensed for use implying endorsement or certification.
