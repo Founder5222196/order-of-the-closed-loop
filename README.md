@@ -22,6 +22,8 @@ See [Why the Order of the Closed Loop Exists](PURPOSE.md) for the full project f
 
 > **Superseded by the founder, 2026-12-16.** The equation below was an early formalization. Its constants were chosen, not measured, and it is no longer the operative instrument. What replaced it is computable without invented inputs: a claim is locked before the event, preserved unedited and hashed, graded by the event, and a correction counts only when behavior changes — with the evaluator seat left open. The equation remains in the record as history, not as a tool. The certified `rc.4` release is unchanged.
 
+Execution status of the legacy code, tests, and CI is classified in [INSTRUMENT-STATUS.md](INSTRUMENT-STATUS.md): superseded is a statement of authority, inactive is a statement about execution, and the two are not interchangeable.
+
 ## The Founder's Equation (historical)
 
 ```text
