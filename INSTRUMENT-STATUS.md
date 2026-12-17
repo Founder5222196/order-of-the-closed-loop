@@ -8,7 +8,7 @@ Recorded 2026-12-16. This is a classification of record, not doctrine and not a 
 | `tracker.py` | Legacy implementation, still executable |
 | `tests/test_trackers.py` | Historical equation tests, still passing |
 | GitHub Actions | Still operationally enforcing legacy tests |
-| Prediction-locking practice | Declared replacement; independent validation pending |
+| Prediction-locking practice (`tools/prediction_lock.py`, `tests/test_prediction_lock.py`) | Declared replacement, executable; independent validation pending |
 
 **Superseded** is a statement of authority. **Inactive** is a statement about execution. They are not interchangeable.
 
