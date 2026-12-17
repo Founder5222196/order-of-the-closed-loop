@@ -1,4 +1,6 @@
-"""Private sovereignty journal for the Closed Loop Protocol.
+"""SUPERSEDED (2026-12-16, by the founder): this file implements/tests/references the Founder's Equation, an early formalization whose constants were chosen, not measured. It is no longer the operative instrument. What replaced it: a claim locked before the event, preserved unedited and hashed, graded by the event, correction counts only when behavior changes, evaluator seat open. Kept in the record as history, not as a tool. Certified rc.4 unchanged.
+
+Private sovereignty journal for the Closed Loop Protocol.
 
 Within the custody premise, sovereignty (σ) here denotes
 stewardship-integrity within an entrusted sphere — freedom from alien
