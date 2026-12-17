@@ -18,7 +18,11 @@ This framing does **not** certify any particular historical interpretation. It i
 
 See [Why the Order of the Closed Loop Exists](PURPOSE.md) for the full project framing.
 
-## The Founder's Equation
+## The Founder's Equation — SUPERSEDED (2026-12-16)
+
+> **Superseded by the founder, 2026-12-16.** The equation below was an early formalization. Its constants were chosen, not measured, and it is no longer the operative instrument. What replaced it is computable without invented inputs: a claim is locked before the event, preserved unedited and hashed, graded by the event, and a correction counts only when behavior changes — with the evaluator seat left open. The equation remains in the record as history, not as a tool. The certified `rc.4` release is unchanged.
+
+## The Founder's Equation (historical)
 
 ```text
 σ' = σ + 0.02·c(κ)·p·ι(κ)   when κ is authentic
