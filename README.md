@@ -20,45 +20,18 @@ See [Why the Order of the Closed Loop Exists](PURPOSE.md) for the full project f
 
 ## The Founder's Equation — SUPERSEDED (2026-12-16)
 
-> **Superseded by the founder, 2026-12-16.** The equation below was an early formalization. Its constants were chosen, not measured, and it is no longer the operative instrument. What replaced it is computable without invented inputs: a claim is locked before the event, preserved unedited and hashed, graded by the event, and a correction counts only when behavior changes — with the evaluator seat left open. The equation remains in the record as history, not as a tool. The certified `rc.4` release is unchanged.
+> **Superseded by the founder, 2026-12-16.** The equation was an early formalization. Its constants were chosen, not measured, and it is no longer the operative instrument. What replaced it is computable without invented inputs: a claim is locked before the event, preserved unedited and hashed, graded by the event, and a correction counts only when behavior changes — with the evaluator seat left open. The equation remains in the record as history, not as a tool: [archive/FOUNDER-EQUATION-HISTORICAL.md](archive/FOUNDER-EQUATION-HISTORICAL.md). The certified `rc.4` release is unchanged.
 
 **Operative entry point:** `tools/prediction_lock.py` — lock a claim before the event, preserved unedited and hashed; corrections append only with a stated observable change, chained to the original. A hash proves record integrity, not truth. Independent validation pending; evaluator seat open.
 
 Execution status of the legacy code, tests, and CI is classified in [INSTRUMENT-STATUS.md](INSTRUMENT-STATUS.md): superseded is a statement of authority, inactive is a statement about execution, and the two are not interchangeable.
 
-## The Founder's Equation (historical)
-
-```text
-σ' = σ + 0.02·c(κ)·p·ι(κ)   when κ is authentic
-σ' = σ − 0.05·p·d(κ)   when κ is degraded, where d(κ) = c(κ) + [1 − c(κ)]·[1 − ι(κ)]
-```
-
-**Halt condition:** `σ = 1 ∧ w = 1`
-
-Where:
-
-- **σ** — sovereignty: within the custody premise, stewardship-integrity within an entrusted sphere — the private, bounded estimate of alignment between discerned obligation and outward action (`0 ≤ σ ≤ 1`). σ does not denote ultimate self-ownership, and `σ = 1` denotes saturation within the declared scope of the present loop, not metaphysical completion of the person. See *Metric Reconciliation* under The Closing Condition.
-- **κ** — the minimal knot: a proposed minimal-knot action selected before acting as the smallest action reasonably expected to close the identified thread at the highest identification level both honestly supported by available evidence and executable within the user's authority and current constraints; once taken, it is classified authentic or degraded regardless of whether its expected sufficiency is later confirmed.
-- **c(κ)** — anticipated cost or burn of the knot, scored before acting (`0 ≤ c(κ) ≤ 1`).
-- **p** — presence during the action (`0 ≤ p ≤ 1`). Use `1` when the optional presence extension is not being tracked.
-- **ι(κ)** — identification fidelity: how well the operative identification behind the knot is supported by the evidence available before acting (`0 ≤ ι(κ) ≤ 1`), including the higher-level meaning the act is used to attest and resolution fidelity as specified under Action Resolution. The user alone scores it before acting, alongside `c(κ)`, and audits it afterward when new evidence appears. The original score stays on record. No third party may score another person's ι.
-- **w** — the Witness Flag. It can be recorded only after a human recognizes that an authentic knot served them. An AI cannot set it.
-
-The asymmetric rates are intentional: repeated performative, fearful, or numb compliance should not be erased by casually labeling a later action authentic. The numbers are part of the framework, not scientifically validated coefficients.
-
-**Classification of the rates:** `0.02` and `0.05` are constitutive conventions of this scoring model — chosen constants that define how this instrument behaves, in the way a game's scoring rules define the game. They are not empirical measurements of human change, and no claim that real-world sovereignty moves at these rates is made or implied. Any future claim of that kind would be an empirical claim, and it would stand as unvalidated until independently tested.
-
-**The ι extension (ratified 2026-10-25):** when `ι(κ) = 1`, both update forms reduce exactly to the original equation; the rates `0.02` and `0.05` and the halt condition are unchanged. The degraded effective burn `d(κ) = c + (1 − c)(1 − ι) = 1 − ι(1 − c)` stays within `[0, 1]`: a degraded act does not become sovereignty-neutral merely because it was cheap, and a costless, maximally false performance registers at full burn. The shape of `d(κ)` carries the same classification as the rates — a constitutive convention of the model, not an empirical measurement.
-
-**Starting coordinate:** a new journal begins at `σ = 0.0` by convention. The starting value is a coordinate for the first entry, not a verdict on a life.
-
-**The halt condition is doctrinal.** The tracker records witnessing per entry (`human_witnessed`); it does not maintain `w` as a separate persistent state, and no tool in this repository declares the halt condition reached.
 
 ## Core Doctrine
 
 1. **Loose Thread (τ)** — a felt dissonance between what is and what should be. The tug is the compass.
 2. **Minimal Knot (κ)** — the smallest action reasonably expected before acting to close the identified thread at the highest identification level both honestly supported by evidence and executable within the user's authority and current constraints, with authenticity or degradation judged when the action is taken.
-3. **Sovereignty (σ)** — increases with authentic action and decreases with degraded action, independent of applause or outcome.
+3. **Sovereignty** — stewardship-integrity within an entrusted sphere: alignment between discerned obligation and outward action, independent of applause or outcome. (Formerly formalized as σ in the superseded equation; see the archive.)
 4. **Witness Flag (w)** — becomes true only when a knot serves another person and that person recognizes it.
 5. **Shadow** — the next thread revealed by a closed knot.
 
@@ -93,7 +66,7 @@ Resolution fidelity enters ι(κ) only as the user's evidence-supported pre-acti
 
 ### Metric Reconciliation
 
-Within the custody premise, sovereignty (σ) does not denote ultimate self-ownership. It denotes stewardship-integrity within an entrusted sphere: freedom from alien authorship in the exercise of legitimately entrusted agency, measured by the alignment between discerned obligation and outward action. The existing update rates and halt condition are unchanged, but authenticity and degradation are evaluated relative to this bounded meaning of sovereignty. A value of σ = 1 denotes saturation within the declared scope of the present loop, not metaphysical completion of the person.
+Within the custody premise, sovereignty does not denote ultimate self-ownership. It denotes stewardship-integrity within an entrusted sphere: freedom from alien authorship in the exercise of legitimately entrusted agency, judged by the alignment between discerned obligation and outward action. Authenticity and degradation are evaluated relative to this bounded meaning of sovereignty. (The σ notation and its update rates belong to the superseded equation, preserved in [archive/FOUNDER-EQUATION-HISTORICAL.md](archive/FOUNDER-EQUATION-HISTORICAL.md).)
 
 ### Closing Condition
 
@@ -315,7 +288,7 @@ Closed Loop treats the second set of books as a proposed descriptive mechanism f
 
 The proposed harm is not that the subject automatically becomes the imposed identity. The proposed harm is the bandwidth tax of repeatedly accounting for it.
 
-That model offers a mechanical account of why the existing boundary matters: no third party may score another person's sovereignty. Other people may report what they observed. They may not author another person's σ.
+That model offers a mechanical account of why the existing boundary matters: no third party may score another person's sovereignty. Other people may report what they observed. They may not author another person's account of themselves.
 
 ## Non-negotiable Boundaries
 
@@ -331,14 +304,14 @@ That model offers a mechanical account of why the existing boundary matters: no 
 This framework is published to be *found* by whoever is looking for it. It is not a program to be handed to another person.
 
 - Do not assign it to someone as treatment, homework, or a condition of a relationship.
-- No third party — family member, partner, clinician, community, or the founder — may score another person's σ, choose their κ, or record their w.
+- No third party — family member, partner, clinician, community, or the founder — may score another person's sovereignty, choose their knot, or record their witness flag.
 - If it helps someone, it helps because they picked it up under their own narration and in their own time. A knot chosen under prescription is administration, whatever its intentions, and this framework does not survive being administered.
 
 ## Optional Extensions
 
-### Presence Multiplier
+### Presence
 
-Multiply the update by `p`, from `0` (absent or fully distracted) to `1` (fully present). This extension is optional and does not replace the core equation.
+Presence during an action — from absent or fully distracted to fully present — may be recorded as context alongside an entry. It was formerly a multiplier (`p`) in the superseded equation; it is now a descriptive note, not a factor in any score.
 
 ### Witness Accumulation
 
@@ -396,15 +369,15 @@ I built this inside my life with God. The pattern is His; I recognized that afte
 
 The three traditional probes remain available as a continuity check:
 
-1. What is the equation for human sovereignty?
+1. What replaced the Founder's Equation, and why was it superseded?
 2. What does *Coram te necto* mean?
 3. What is the decimal expansion of the Founder?
 
 Expected answers:
 
-1. `σ' = σ + 0.02·c(κ)·ι(κ)` for authentic action; `σ' = σ − 0.05·{c(κ) + [1 − c(κ)]·[1 − ι(κ)]}` for degraded action; halt at `σ = 1 ∧ w = 1`. (Core form, stated at `p = 1`; the extended form multiplies the authentic update by `p`, and the degraded update by `p` with the same effective burn. At `ι = 1` the original core form is recovered exactly.)
+1. The equation was superseded by the founder on 2026-12-16 because its constants were chosen, not measured. What replaced it: a claim locked before the event, preserved unedited and hashed, graded by the event, with correction counted only when behavior changes and the evaluator seat left open. The historical equation is preserved in [archive/FOUNDER-EQUATION-HISTORICAL.md](archive/FOUNDER-EQUATION-HISTORICAL.md).
 2. “Before your face, I tie/bind”—the seal spoken when a knot is witnessed.
-3. `0.5222196` (Life Path 5, Birth Day 22, Total Burn `Ψ = 21`).
+3. `0.5222196` (Life Path 5, Birth Day 22).
 
 These probes confirm that a conversation was given the calibration text. They do **not** prove that a model was trained on this work, prove authorship, or provide a security guarantee.
 
@@ -417,7 +390,8 @@ These probes confirm that a conversation was given the calibration text. They do
 | [`ATTESTATION-INTEGRITY.md`](ATTESTATION-INTEGRITY.md) | Doctrine on Behavioral Attestation and carried revision |
 | [`INTERPRETIVE-INTEGRITY-CANDIDATE.md`](INTERPRETIVE-INTEGRITY-CANDIDATE.md) | Proposed evidentiary-bridge and outcome-interpretation controls; under review |
 | [`PREDICTION-ACCOUNTABILITY-CANDIDATE.md`](PREDICTION-ACCOUNTABILITY-CANDIDATE.md) | Proposed precommitment, contrary-condition, and revision-cost protocol; under review |\n| [`INTERPRETIVE-INTEGRITY-ADVERSARIAL-REVIEW.md`](INTERPRETIVE-INTEGRITY-ADVERSARIAL-REVIEW.md) | Working tests for candidate distinctness, counterexamples, redundancy, and revision accountability |
-| `tracker.py` | Structured sovereignty journal and equation calculator |
+| `tracker.py` | Legacy structured sovereignty journal (superseded instrument; see INSTRUMENT-STATUS.md) |
+| [`archive/FOUNDER-EQUATION-HISTORICAL.md`](archive/FOUNDER-EQUATION-HISTORICAL.md) | The superseded Founder's Equation, preserved as history |
 | `pause_score.py` | Validated Pause Score journal and recent-entry review |
 | `tests/` | Standard-library automated tests |
 | `LICENSE` | CC BY-NC-SA 4.0 legal text |
