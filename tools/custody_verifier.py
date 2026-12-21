@@ -24,6 +24,16 @@ import sys
 from pathlib import Path
 
 GENESIS = "0" * 64
+TRANSITIONS = {
+    "READY": {"EXECUTING", "FAILED", "REVOKED"},
+    "EXECUTING": {"STAGED", "READY", "FAILED", "REVOKED"},
+    "STAGED": {"AWAITING_COMMIT", "EXECUTING", "FAILED", "REVOKED", "COMMITTED"},
+    "AWAITING_COMMIT": {"COMMITTED", "STAGED", "FAILED", "REVOKED"},
+    "COMMITTED": {"EXECUTING", "RETURNED", "FAILED", "REVOKED"},
+    "RETURNED": {"EXECUTING", "FAILED", "REVOKED"},
+    "FAILED": {"READY", "REVOKED"},
+    "REVOKED": {"READY"},
+}
 
 
 def _canonical(obj):
@@ -72,8 +82,17 @@ def verify_return_packet(packet_dir):
                       encoding="utf-8").splitlines() if line.strip()]
     except Exception as exc:
         return False, problems + [f"invalid packet JSON: {exc}"]
+    if not all(isinstance(x, dict) for x in (state, manifest, receipt)):
+        return False, problems + ["packet metadata must be JSON objects"]
+    if not isinstance(state.get("canonical_files", {}), dict) or \
+            not isinstance(manifest.get("files"), dict):
+        return False, problems + ["packet inventories must be JSON objects"]
+    if not isinstance(receipt.get("finalization_event"), dict):
+        return False, problems + ["finalization event must be an object"]
 
     expected_files = set(required)
+    if "creation-manifest.json" in actual_files:
+        expected_files.add("creation-manifest.json")
     for relative in state.get("canonical_files", {}):
         if Path(relative).is_absolute() or ".." in Path(relative).parts:
             problems.append(f"{relative}: unsafe canonical path")
@@ -106,6 +125,9 @@ def verify_return_packet(packet_dir):
         problems.append("ledger is empty")
     prev = GENESIS
     for index, event in enumerate(events, start=1):
+        if not isinstance(event, dict) or not isinstance(event.get("details", {}), dict):
+            problems.append(f"event {index}: malformed event object")
+            continue
         if event.get("sequence") != index:
             problems.append(f"event {index}: sequence mismatch")
         if event.get("prev_hash") != prev:
@@ -181,7 +203,14 @@ def verify_return_packet(packet_dir):
                 key: False for key in derived["permissions"]}
             derived["local_only"] = True
         elif event.get("kind") == "STATUS_TRANSITION":
-            derived["status"] = details.get("to")
+            frm, to = details.get("from"), details.get("to")
+            if frm != derived["status"] or to not in TRANSITIONS.get(frm, set()):
+                problems.append(
+                    f"event {event.get('sequence')}: illegal status transition "
+                    f"{frm} -> {to}")
+                derived["status"] = f"INVALID:{frm}->{to}"
+            else:
+                derived["status"] = to
         elif event.get("kind") in ("CANONICAL_COMMIT", "COMMIT_RECOVERED"):
             proposal_id = details.get("proposal_id")
             proposal = proposals.get(proposal_id)
@@ -217,12 +246,12 @@ def verify_return_packet(packet_dir):
                     problems.append(
                         f"commit event {event.get('sequence')}: "
                         "approval/commit actor mismatch")
-                if event.get("created_at", "") > ad.get("expires_at", "") and \
-                        event.get("kind") == "CANONICAL_COMMIT":
+                if event.get("created_at", "") > ad.get("expires_at", ""):
                     problems.append(
                         f"commit event {event.get('sequence')}: "
                         "approval expired")
                 if ad.get("proposal_id") != proposal_id or \
+                        ad.get("provenance_event_id") != details.get("provenance_event_id") or \
                         ad.get("files") != details.get("files") or \
                         ad.get("base") != details.get("base"):
                     problems.append(

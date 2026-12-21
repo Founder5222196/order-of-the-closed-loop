@@ -59,7 +59,7 @@ STATES = (
 TRANSITIONS = {
     "READY": {"EXECUTING", "FAILED", "REVOKED"},
     "EXECUTING": {"STAGED", "READY", "FAILED", "REVOKED"},
-    "STAGED": {"AWAITING_COMMIT", "EXECUTING", "FAILED", "REVOKED"},
+    "STAGED": {"AWAITING_COMMIT", "EXECUTING", "FAILED", "REVOKED", "COMMITTED"},
     "AWAITING_COMMIT": {"COMMITTED", "STAGED", "FAILED", "REVOKED"},
     "COMMITTED": {"EXECUTING", "RETURNED", "FAILED", "REVOKED"},
     "RETURNED": {"EXECUTING", "FAILED", "REVOKED"},
@@ -140,6 +140,18 @@ def _confined_path(root, relative):
     return Path(root) / relative
 
 
+def _write_exclusive(path, data):
+    path = Path(path)
+    if path.is_symlink() or path.exists():
+        raise BrokerError(f"temporary path already exists or symlink: {path}")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _locked(method):
     def wrapper(self, *args, **kwargs):
         with self._project_lock():
@@ -164,6 +176,7 @@ class CustodyBroker:
             raise BrokerError(f"no custody record at {self.root}")
         with self._project_lock():
             self._reload_state()
+            self._reconcile_crash_state()
             self._recover_pending_commit()
 
     @classmethod
@@ -215,6 +228,7 @@ class CustodyBroker:
         broker.state_path = root / "custody-state.json"
         broker.pending_path = root / "pending-commit.json"
         broker.lock_path = root / ".custody.lock"
+        broker._initializing = True
         broker.state = state
         broker._append_event("CUSTODY_OPENED", actor=state["creator"],
                              description="Canonical project registered locally.",
@@ -234,37 +248,84 @@ class CustodyBroker:
     # -- state and ledger -------------------------------------------------
     def _save_state(self):
         self.state["state_hash"] = _state_hash(self.state)
-        self.state_path.write_text(
-            json.dumps(self.state, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8")
+        data = (json.dumps(self.state, indent=2, sort_keys=True) + "\n").encode()
+        temporary = self.state_path.with_name(
+            f".custody-state-{uuid.uuid4().hex}.tmp")
+        _write_exclusive(temporary, data)
+        os.replace(temporary, self.state_path)
+        try:
+            dir_fd = os.open(self.root, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
+            pass
 
     @contextlib.contextmanager
     def _project_lock(self):
-        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
-        handle = self.lock_path.open("a+b")
+        self.root.mkdir(parents=True, exist_ok=True)
+        if self.root.is_symlink() or self.lock_path.is_symlink():
+            raise BrokerError("symlink refused in custody lock path")
         try:
+            import fcntl
+            fd = os.open(self.root, os.O_RDONLY)
             try:
-                import fcntl
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-            except ImportError:
-                import msvcrt
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+        except ImportError:
+            import msvcrt
+            handle = self.lock_path.open("a+b")
+            try:
                 handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-            yield
-        finally:
-            try:
-                import fcntl
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-            except ImportError:
-                import msvcrt
+                yield
+            finally:
                 handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            handle.close()
+                handle.close()
 
     def _reload_state(self):
         self.state = json.loads(self.state_path.read_text(encoding="utf-8"))
         if self.state.get("schema") != SCHEMA:
             raise BrokerError("unsupported custody state schema")
+
+    def _reconcile_crash_state(self):
+        """Adopt ledger truth after crash between ledger append/state save."""
+        try:
+            events = self._events()
+        except Exception:
+            return
+        if not events:
+            return
+        prev = GENESIS
+        for index, event in enumerate(events, start=1):
+            if not isinstance(event, dict) or event.get("sequence") != index or \
+                    event.get("prev_hash") != prev or \
+                    event.get("event_hash") != _hash(
+                        {k: v for k, v in event.items() if k != "event_hash"}):
+                return
+            prev = event["event_hash"]
+        changed = False
+        seq = self.state.get("ledger_sequence", 0)
+        if isinstance(seq, int) and 0 < seq < len(events) and \
+                self.state.get("ledger_head") == events[seq - 1].get("event_hash"):
+            self.state["ledger_sequence"] = len(events)
+            self.state["ledger_head"] = events[-1]["event_hash"]
+            changed = True
+        derived = self._derived_state()
+        if derived and self.state.get("ledger_head") == events[-1]["event_hash"]:
+            # Ledger is authority for status after a transition crash; a
+            # state-only status edit gains nothing by being adopted back.
+            if self.state.get("status") != derived.get("status") and \
+                    not str(derived.get("status", "")).startswith("INVALID:"):
+                self.state["status"] = derived["status"]
+                changed = True
+        if changed:
+            self._save_state()
 
     def _transition(self, target):
         current = self.state["status"]
@@ -279,15 +340,22 @@ class CustodyBroker:
             description=f"Status transition {current} -> {target}.",
             details={"from": current, "to": target})
 
-    def events(self):
+    def _events(self):
         if not self.ledger_path.exists():
             return []
         return [json.loads(line) for line in
                 self.ledger_path.read_text(encoding="utf-8").splitlines()
                 if line.strip()]
 
+    @_locked
+    def events(self):
+        return self._events()
+
     def _append_event(self, kind, actor, description, details=None):
-        events = self.events()
+        events = self._events()
+        if not events and not getattr(self, "_initializing", False):
+            raise BrokerError(
+                "empty ledger refused; ordinary append cannot re-anchor history")
         if events:
             if self.state.get("ledger_sequence") != len(events) or \
                     self.state.get("ledger_head") != events[-1].get("event_hash"):
@@ -330,7 +398,7 @@ class CustodyBroker:
     def verify_ledger(self):
         problems = []
         prev = GENESIS
-        events = self.events()
+        events = self._events()
         if not events:
             problems.append("ledger is empty")
         for index, event in enumerate(events, start=1):
@@ -354,7 +422,7 @@ class CustodyBroker:
 
     def _derived_state(self):
         derived = None
-        for event in self.events():
+        for event in self._events():
             details = event.get("details", {})
             if event["kind"] == "CUSTODY_OPENED":
                 derived = {
@@ -382,7 +450,11 @@ class CustodyBroker:
                     key: False for key in derived["permissions"]}
                 derived["local_only"] = True
             elif event["kind"] == "STATUS_TRANSITION":
-                derived["status"] = details.get("to")
+                frm, to = details.get("from"), details.get("to")
+                if frm != derived["status"] or to not in TRANSITIONS.get(frm, set()):
+                    derived["status"] = f"INVALID:{frm}->{to}"
+                else:
+                    derived["status"] = to
             elif event["kind"] in ("CANONICAL_COMMIT", "COMMIT_RECOVERED"):
                 for relative, item in details.get("files", {}).items():
                     derived["canonical_files"][relative] = item
@@ -428,12 +500,16 @@ class CustodyBroker:
                 problems.append(f"{relative}: canonical hash changed outside broker")
         return not problems, problems
 
-    def verify(self):
+    def _verify(self):
         ledger_ok, ledger_problems = self.verify_ledger()
         state_ok, state_problems = self.verify_state()
         canonical_ok, canonical_problems = self.verify_canonical()
         return (ledger_ok and state_ok and canonical_ok,
                 ledger_problems + state_problems + canonical_problems)
+
+    @_locked
+    def verify(self):
+        return self._verify()
 
     def _require_ledger_intact(self):
         ledger_ok, ledger_problems = self.verify_ledger()
@@ -444,7 +520,7 @@ class CustodyBroker:
                 "; ".join(ledger_problems + state_problems))
 
     def _require_intact(self):
-        ok, problems = self.verify()
+        ok, problems = self._verify()
         if not ok:
             raise BrokerError("custody verification failed: " + "; ".join(problems))
 
@@ -476,7 +552,7 @@ class CustodyBroker:
         for relative, content in files.items():
             relative = _safe_relative(relative)
             data = content.encode("utf-8") if isinstance(content, str) else bytes(content)
-            destination = _confined_path(proposal_dir, relative)
+            destination = _confined_path(self.root, f"staging/{proposal_id}/{relative}")
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(data)
             inventory[relative] = {
@@ -498,7 +574,7 @@ class CustodyBroker:
         relative = _safe_relative(relative)
         recorded = self.state["canonical_files"].get(relative)
         try:
-            path = _confined_path(self.canonical_dir, relative)
+            path = _confined_path(self.root, f"canonical/{relative}")
         except BrokerError:
             path = self.canonical_dir / relative
             recorded = None
@@ -555,7 +631,7 @@ class CustodyBroker:
         for relative, content in files.items():
             relative = _safe_relative(relative)
             data = content.encode("utf-8") if isinstance(content, str) else bytes(content)
-            destination = _confined_path(correction_dir, relative)
+            destination = _confined_path(self.root, f"staging/{correction_id}/{relative}")
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(data)
             inventory[relative] = {
@@ -576,7 +652,7 @@ class CustodyBroker:
         return correction_id, event
 
     def _proposal_event(self, proposal_id):
-        for event in reversed(self.events()):
+        for event in reversed(self._events()):
             if event["details"].get("proposal_id") == proposal_id and \
                     event["kind"] in ("AI_PROPOSAL", "CREATOR_CORRECTION"):
                 return event
@@ -605,8 +681,8 @@ class CustodyBroker:
             if self.state["canonical_files"].get(relative) != recorded_base:
                 raise BrokerError(
                     f"base changed since staging for {relative}; approval refused")
-            _confined_path(self.canonical_dir, relative)
-            staged = _confined_path(self.staging_dir / proposal_id, relative)
+            _confined_path(self.root, f"canonical/{relative}")
+            staged = _confined_path(self.root, f"staging/{proposal_id}/{relative}")
             if staged.is_symlink() or not staged.is_file() or \
                     _bytes_hash(staged.read_bytes()) != files[relative]["sha256"]:
                 raise BrokerError(f"staged file missing or altered: {relative}")
@@ -632,10 +708,10 @@ class CustodyBroker:
         token_hash = _bytes_hash(str(approval_token).encode("utf-8"))
         used = {
             event["details"].get("approval_event_id")
-            for event in self.events()
+            for event in self._events()
             if event["kind"] in ("CANONICAL_COMMIT", "COMMIT_RECOVERED")
         }
-        for event in reversed(self.events()):
+        for event in reversed(self._events()):
             details = event["details"]
             if event["kind"] != "APPROVAL_ISSUED":
                 continue
@@ -685,8 +761,8 @@ class CustodyBroker:
             if current != recorded_base:
                 raise BrokerError(
                     f"base changed since staging for {relative}; commit refused")
-            _confined_path(self.canonical_dir, relative)
-            staged = _confined_path(self.staging_dir / proposal_id, relative)
+            _confined_path(self.root, f"canonical/{relative}")
+            staged = _confined_path(self.root, f"staging/{proposal_id}/{relative}")
             if staged.is_symlink() or not staged.is_file():
                 raise BrokerError(f"staged file missing or symlink: {relative}")
             data = staged.read_bytes()
@@ -714,12 +790,12 @@ class CustodyBroker:
             os.fsync(handle.fileno())
         self._transition("AWAITING_COMMIT")
         for relative, data in staged_data.items():
-            destination = _confined_path(self.canonical_dir, relative)
+            destination = _confined_path(self.root, f"canonical/{relative}")
             destination.parent.mkdir(parents=True, exist_ok=True)
-            _assert_no_symlinks(self.canonical_dir, relative)
+            _assert_no_symlinks(self.root, f"canonical/{relative}")
             temporary = destination.with_name(
                 destination.name + f".custody-{transaction_id}.tmp")
-            temporary.write_bytes(data)
+            _write_exclusive(temporary, data)
             os.replace(temporary, destination)
             self.state["canonical_files"][relative] = files[relative]
         self._save_state()
@@ -753,7 +829,7 @@ class CustodyBroker:
         except BrokerError:
             event = None
         approval = None
-        for candidate in self.events():
+        for candidate in self._events():
             if candidate["id"] == pending.get("approval_event_id") and \
                     candidate["kind"] == "APPROVAL_ISSUED":
                 approval = candidate
@@ -767,6 +843,9 @@ class CustodyBroker:
             approval["details"].get("proposal_id") != proposal_id or
             approval["details"].get("files") != files or
             approval["details"].get("base") != base or
+            approval["details"].get("provenance_event_id") != event["id"] or
+            approval.get("actor") != self.state.get("creator") or
+            approval["details"].get("expires_at", "") <= _now() or
             pending.get("actor") != self.state.get("creator")
         )
         if invalid:
@@ -784,13 +863,29 @@ class CustodyBroker:
                 details={"from": previous, "to": "FAILED"})
             raise BrokerError("invalid pending commit; project FAILED")
         finalized = [
-            event for event in self.events()
+            event for event in self._events()
             if event["kind"] in ("CANONICAL_COMMIT", "COMMIT_RECOVERED") and
             (event["details"].get("transaction_id") ==
              pending.get("transaction_id") or
              event["details"].get("approval_event_id") == approval["id"])
         ]
         if finalized:
+            final = finalized[0]
+            mismatch = (
+                final["details"].get("proposal_id") != proposal_id or
+                final["details"].get("files") != files or
+                final["details"].get("base") != base)
+            if not mismatch:
+                for relative, item in files.items():
+                    try:
+                        path = _confined_path(self.root, f"canonical/{relative}")
+                        data = path.read_bytes()
+                        mismatch = mismatch or _bytes_hash(data) != item["sha256"]
+                    except Exception:
+                        mismatch = True
+            if mismatch:
+                raise BrokerError(
+                    "recovery reconciliation conflict; pending record preserved")
             previous = self.state.get("status")
             self.state["status"] = "COMMITTED"
             self._save_state()
@@ -804,7 +899,7 @@ class CustodyBroker:
         actuals = {}
         for relative in files:
             try:
-                path = _confined_path(self.canonical_dir, relative)
+                path = _confined_path(self.root, f"canonical/{relative}")
             except BrokerError:
                 path = None
             if path is None or path.is_symlink() or not path.is_file():
@@ -851,18 +946,18 @@ class CustodyBroker:
         # Partial or complete approved transaction: roll forward from exact
         # staged bytes after revalidating confinement and hashes.
         for relative in files:
-            staged = _confined_path(self.staging_dir / proposal_id, relative)
+            staged = _confined_path(self.root, f"staging/{proposal_id}/{relative}")
             if staged.is_symlink() or not staged.is_file():
                 raise BrokerError(f"staged recovery file missing: {relative}")
             data = staged.read_bytes()
             if _bytes_hash(data) != files[relative]["sha256"]:
                 raise BrokerError(f"staged recovery file altered: {relative}")
-            destination = _confined_path(self.canonical_dir, relative)
+            destination = _confined_path(self.root, f"canonical/{relative}")
             destination.parent.mkdir(parents=True, exist_ok=True)
-            _assert_no_symlinks(self.canonical_dir, relative)
+            _assert_no_symlinks(self.root, f"canonical/{relative}")
             temporary = destination.with_name(
-                destination.name + ".custody-recovery.tmp")
-            temporary.write_bytes(data)
+                destination.name + f".custody-recovery-{uuid.uuid4().hex}.tmp")
+            _write_exclusive(temporary, data)
             os.replace(temporary, destination)
             self.state["canonical_files"][relative] = files[relative]
         previous = self.state.get("status")
@@ -936,6 +1031,39 @@ class CustodyBroker:
         self._transition("REVOKED")
         return event
 
+    @_locked
+    def attach_creation_manifest(self, manifest_path, actor):
+        """Bind declaration/contribution manifest into broker custody."""
+        self._require_intact()
+        if actor != self.state["creator"]:
+            raise BrokerError("manifest actor does not match custody creator")
+        source = Path(manifest_path)
+        if source.is_symlink() or not source.is_file():
+            raise BrokerError("creation manifest missing or symlink")
+        data = source.read_bytes()
+        try:
+            manifest = json.loads(data)
+        except Exception as exc:
+            raise BrokerError(f"creation manifest invalid JSON: {exc}") from exc
+        if not isinstance(manifest, dict) or \
+                manifest.get("creator") != self.state["creator"] or \
+                manifest.get("title") != self.state["title"] or \
+                manifest.get("evaluator_status") != "OPEN" or \
+                manifest.get("manifest_hash") != _hash(
+                    {k: v for k, v in manifest.items()
+                     if k != "manifest_hash"}):
+            raise BrokerError("creation manifest identity/hash mismatch")
+        destination = self.root / "creation-manifest.json"
+        temporary = self.root / f".creation-manifest-{uuid.uuid4().hex}.tmp"
+        _write_exclusive(temporary, data)
+        os.replace(temporary, destination)
+        return self._append_event(
+            "CREATION_MANIFEST_ATTACHED", actor=actor,
+            description="Creation declaration/contribution manifest bound to broker custody.",
+            details={"manifest_id": manifest.get("id"),
+                     "manifest_sha256": _bytes_hash(data),
+                     "canonical_files": self.state["canonical_files"]})
+
     # -- return -----------------------------------------------------------
     @_locked
     def build_return_packet(self, output_dir, actor):
@@ -945,16 +1073,19 @@ class CustodyBroker:
             raise BrokerError(f"return packet destination is not empty: {output}")
         output.mkdir(parents=True, exist_ok=True)
         for relative in self.state["canonical_files"]:
-            source = _confined_path(self.canonical_dir, relative)
+            source = _confined_path(self.root, f"canonical/{relative}")
             if source.is_symlink():
                 raise BrokerError(f"canonical symlink refused: {relative}")
             destination = output / "canonical" / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(source.read_bytes())
+        declaration = self.root / "creation-manifest.json"
+        if declaration.is_file() and not declaration.is_symlink():
+            shutil.copy2(declaration, output / "creation-manifest.json")
         shutil.copy2(self.ledger_path, output / "ledger.jsonl")
         shutil.copy2(self.state_path, output / "custody-state.json")
         unresolved = [
-            event for event in self.events()
+            event for event in self._events()
             if event["details"].get("decision") == "undecided"
             or event["kind"] in ("COMMIT_REFUSED", "DISCLOSURE_REFUSED",
                                  "INTEGRITY_FAILURE", "COMMIT_CONFLICT")
