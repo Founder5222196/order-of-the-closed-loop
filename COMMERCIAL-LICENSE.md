@@ -1,9 +1,15 @@
 # Commercial Licensing
 
-The Order of the Closed Loop — framework, documentation, prompts, code, and
-exhibits in this repository — is licensed for **non-commercial use only**
-under [CC BY-NC-SA 4.0](LICENSE). Commercial use is **not** granted by that
-license.
+The Order of the Closed Loop framework, documentation, prompts, and exhibits
+in this repository are licensed for **non-commercial use only** under
+[CC BY-NC-SA 4.0](LICENSE). Commercial use of that material is **not**
+granted by that license.
+
+Creation Custody code files carrying an `SPDX-License-Identifier: MPL-2.0`
+header are separately licensed under the
+[Mozilla Public License 2.0](LICENSES/MPL-2.0.txt), which permits commercial
+use subject to MPL-2.0's terms. This commercial-license notice does not
+restrict rights granted by MPL-2.0 in those code files.
 
 ## What counts as commercial use
 
@@ -22,8 +28,9 @@ Commercial use includes, without limitation:
 - Any use primarily intended for or directed toward commercial advantage or
   monetary compensation
 
-If your use is commercial, you need a separate paid license from the rights
-holder **before** use.
+If your commercial use relies on the framework/documentation, you need a
+separate paid license from the rights holder **before** use. Commercial use
+solely of MPL-2.0 code files is governed by MPL-2.0.
 
 ## How to obtain a commercial license
 
@@ -44,7 +51,8 @@ this repository; attribution is not endorsement in either direction.
 
 ## Reservation of rights
 
-All rights not expressly granted by CC BY-NC-SA 4.0 are reserved. Prior
+All rights not expressly granted by CC BY-NC-SA 4.0 or, for covered code
+files, MPL-2.0 are reserved. Prior
 public availability of this work, and the timestamps in this repository's
 history, establish authorship and priority; they do not grant commercial
 rights to any party.

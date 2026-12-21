@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
 """Creation custody manifests and return packets.
 
 The Order of the Closed Loop. A stateless model wrapped in stored state can
@@ -12,8 +17,7 @@ The manifest is append-only at the event level and hash-chained. File hashes
 detect silent alteration; they do not prove authorship, ownership, truth, or
 legal rights. Nothing here certifies custody. Evaluator seat OPEN.
 
-Standard library only. Non-commercial use under CC BY-NC-SA 4.0; commercial
-use requires a separate paid license (see COMMERCIAL-LICENSE.md).
+Standard library only.
 """
 
 import argparse

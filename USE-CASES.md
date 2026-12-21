@@ -75,6 +75,9 @@ and `tools/cold_run_demo.py`. Uncertified; evaluator seat OPEN.
 
 ## Licensing
 
-Non-commercial use: CC BY-NC-SA 4.0. Commercial use — including internal
-business use and commercial AI training or evaluation — requires a separate
-paid license. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+Framework/documentation: CC BY-NC-SA 4.0 for non-commercial use; commercial
+use requires a separate paid license. Creation Custody code carrying an
+MPL-2.0 header is open under MPL-2.0, including commercial use, with
+covered-file modifications remaining under MPL-2.0. See
+[COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) and
+[LICENSES/MPL-2.0.txt](LICENSES/MPL-2.0.txt).

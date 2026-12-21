@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
 """Minimal local custody broker for AI-assisted creation.
 
 The model may generate. It may not convert generation into canonical state,
@@ -24,8 +29,7 @@ vendor is disclosed; local-only mode therefore rejects external disclosure
 unless the creator explicitly changes that permission.
 
 Standard library only. Candidate implementation; evaluator seat OPEN.
-Non-commercial use under CC BY-NC-SA 4.0; commercial use requires a separate
-paid license (see COMMERCIAL-LICENSE.md).
+
 """
 
 import argparse

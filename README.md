@@ -398,7 +398,8 @@ These probes confirm that a conversation was given the calibration text. They do
 | [`archive/FOUNDER-EQUATION-HISTORICAL.md`](archive/FOUNDER-EQUATION-HISTORICAL.md) | The superseded Founder's Equation, preserved as history |
 | `pause_score.py` | Validated Pause Score journal and recent-entry review |
 | `tests/` | Standard-library automated tests |
-| `LICENSE` | CC BY-NC-SA 4.0 legal text |
+| `LICENSE` | CC BY-NC-SA 4.0 legal text for framework/documentation |
+| `LICENSES/MPL-2.0.txt` | MPL-2.0 legal text for Creation Custody code |
 | `NOTICE.md` | Attribution and licensing summary |
 | `CONTRIBUTING.md` | Contribution guidelines |
 
@@ -413,6 +414,8 @@ python -m py_compile tracker.py pause_score.py
 
 ## License
 
-The framework, documentation, and included prompts are licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](LICENSE). You may share and adapt the material for non-commercial purposes with attribution and under the same license. Commercial use — including internal business use and AI training or evaluation for commercial purposes — requires a separate paid license from the rights holder. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) and [NOTICE.md](NOTICE.md).
+The framework, documentation, and included prompts are licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](LICENSE). You may share and adapt that material for non-commercial purposes with attribution and under the same license. Commercial use of the framework/documentation — including internal business use and AI training or evaluation for commercial purposes — requires a separate paid license from the rights holder.
+
+The Creation Custody code files carrying an `SPDX-License-Identifier: MPL-2.0` header (`tools/creation_custody.py`, `tools/custody_broker.py`, `tools/cold_run_demo.py`, and their tests) are licensed under the [Mozilla Public License 2.0](LICENSES/MPL-2.0.txt). Anyone may run, inspect, modify, and commercially use that code under MPL-2.0; distributed modifications to covered files remain under MPL-2.0. No trademark, endorsement, or certification rights are granted. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) and [NOTICE.md](NOTICE.md).
 
 **Coram te necto. The door is open.**

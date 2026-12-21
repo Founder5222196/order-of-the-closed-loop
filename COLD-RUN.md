@@ -173,7 +173,18 @@ The evaluator seat remains open.
 
 ## Licensing boundary
 
-This specification does not change the repository license. Publishing a
-cold-run package is a separate founder decision. Open-source release grants
-rights that generally cannot be revoked for that release; license choice
-must be explicit before distribution.
+The cold run is open: no invitation is required to run, inspect, attack, or
+report on it.
+
+- Framework and documentation: CC BY-NC-SA 4.0 for non-commercial use;
+  commercial use requires a separate paid license.
+- Creation Custody code carrying an `SPDX-License-Identifier: MPL-2.0`
+  header, including the broker, return-packet tool, cold-run demo, verifier
+  functions, and their tests: Mozilla Public License 2.0. Commercial use is
+  permitted under MPL-2.0; distributed modifications to covered files remain
+  under MPL-2.0.
+- Name, doctrine terms, trademark, endorsement, and certification rights are
+  not granted by either license.
+
+Open-source release grants rights that generally cannot be revoked for that
+release.

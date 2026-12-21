@@ -150,5 +150,8 @@ template: `../COLD-RUN.md`.
 
 Tests: `python3 -m unittest discover -s tests`
 
-Licensing: CC BY-NC-SA 4.0 non-commercial; commercial use requires a
-separate paid license (see ../COMMERCIAL-LICENSE.md).
+Licensing: framework/documentation CC BY-NC-SA 4.0 non-commercial;
+Creation Custody code carrying an MPL-2.0 header is open under MPL-2.0,
+including commercial use (see ../LICENSES/MPL-2.0.txt). Commercial use of
+the framework/documentation requires a separate paid license (see
+../COMMERCIAL-LICENSE.md).
