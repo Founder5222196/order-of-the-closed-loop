@@ -46,7 +46,7 @@ def verify_return_packet(packet_dir):
     if packet.is_symlink():
         return False, ["packet directory is a symlink"]
     required = {"custody-state.json", "ledger.jsonl", "RETURN.md",
-                "packet-manifest.json"}
+                "packet-manifest.json", "finalization-receipt.json"}
     actual_files = set()
     if packet.exists():
         for path in packet.rglob("*"):
@@ -65,6 +65,8 @@ def verify_return_packet(packet_dir):
             encoding="utf-8"))
         manifest = json.loads((packet / "packet-manifest.json").read_text(
             encoding="utf-8"))
+        receipt = json.loads((packet / "finalization-receipt.json").read_text(
+            encoding="utf-8"))
         events = [json.loads(line) for line in
                   (packet / "ledger.jsonl").read_text(
                       encoding="utf-8").splitlines() if line.strip()]
@@ -81,8 +83,15 @@ def verify_return_packet(packet_dir):
     for relative in sorted(expected_files - actual_files):
         problems.append(f"{relative}: missing from packet")
 
+    if manifest.get("schema") != "creation-custody-packet/1":
+        problems.append("packet manifest schema mismatch")
+    if manifest.get("project_id") != state.get("project_id"):
+        problems.append("packet manifest project_id mismatch")
+    if manifest.get("evaluator_status") != state.get("evaluator_status"):
+        problems.append("packet manifest evaluator_status mismatch")
     manifest_files = manifest.get("files", {})
-    if set(manifest_files) != actual_files - {"packet-manifest.json"}:
+    if set(manifest_files) != actual_files - {
+            "packet-manifest.json", "finalization-receipt.json"}:
         problems.append("packet manifest file set mismatch")
     for relative, item in manifest_files.items():
         path = packet / relative
@@ -115,8 +124,30 @@ def verify_return_packet(packet_dir):
         if manifest.get("ledger_head") != events[-1].get("event_hash"):
             problems.append("packet manifest ledger head mismatch")
 
+    manifest_hash = hashlib.sha256(
+        (packet / "packet-manifest.json").read_bytes()).hexdigest()
+    final_event = receipt.get("finalization_event", {})
+    if receipt.get("schema") != "creation-custody-finalization-receipt/1":
+        problems.append("finalization receipt schema mismatch")
+    if receipt.get("manifest_sha256") != manifest_hash:
+        problems.append("finalization receipt manifest hash mismatch")
+    if receipt.get("snapshot_ledger_head") != manifest.get("ledger_head") or \
+            receipt.get("snapshot_ledger_sequence") != manifest.get("ledger_sequence"):
+        problems.append("finalization receipt snapshot mismatch")
+    if receipt.get("evaluator_status") != state.get("evaluator_status"):
+        problems.append("finalization receipt evaluator_status mismatch")
+    if final_event.get("kind") != "RETURN_PACKET_BUILT" or \
+            final_event.get("prev_hash") != manifest.get("ledger_head") or \
+            final_event.get("sequence") != manifest.get("ledger_sequence", 0) + 1 or \
+            final_event.get("details", {}).get("manifest_sha256") != manifest_hash:
+        problems.append("finalization event does not bind packet manifest")
+    if final_event.get("event_hash") != _hash(
+            {k: v for k, v in final_event.items() if k != "event_hash"}):
+        problems.append("finalization event hash mismatch")
+
     derived = None
     proposals = {}
+    consumed_approvals = set()
     approvals = {}
     for event in events:
         details = event.get("details", {})
@@ -128,6 +159,9 @@ def verify_return_packet(packet_dir):
                 "local_only": details.get("local_only"),
                 "permissions": dict(details.get("permissions", {})),
                 "canonical_files": dict(details.get("canonical_files", {})),
+                "status": details.get("status", "READY"),
+                "evaluator_status": details.get("evaluator_status", "OPEN"),
+                "created_at": details.get("created_at"),
             }
         elif derived is None:
             continue
@@ -146,6 +180,8 @@ def verify_return_packet(packet_dir):
             derived["permissions"] = {
                 key: False for key in derived["permissions"]}
             derived["local_only"] = True
+        elif event.get("kind") == "STATUS_TRANSITION":
+            derived["status"] = details.get("to")
         elif event.get("kind") in ("CANONICAL_COMMIT", "COMMIT_RECOVERED"):
             proposal_id = details.get("proposal_id")
             proposal = proposals.get(proposal_id)
@@ -170,6 +206,22 @@ def verify_return_packet(packet_dir):
                     f"commit event {event.get('sequence')}: approval missing")
             else:
                 ad = approval.get("details", {})
+                if details.get("approval_event_id") in consumed_approvals:
+                    problems.append(
+                        f"commit event {event.get('sequence')}: "
+                        "approval already consumed")
+                consumed_approvals.add(details.get("approval_event_id"))
+                if approval.get("actor") != derived["creator"] or \
+                        event.get("actor") not in (derived["creator"],
+                                                   "custody-broker"):
+                    problems.append(
+                        f"commit event {event.get('sequence')}: "
+                        "approval/commit actor mismatch")
+                if event.get("created_at", "") > ad.get("expires_at", "") and \
+                        event.get("kind") == "CANONICAL_COMMIT":
+                    problems.append(
+                        f"commit event {event.get('sequence')}: "
+                        "approval expired")
                 if ad.get("proposal_id") != proposal_id or \
                         ad.get("files") != details.get("files") or \
                         ad.get("base") != details.get("base"):
@@ -183,7 +235,8 @@ def verify_return_packet(packet_dir):
         problems.append("custody opening event missing")
     else:
         for field in ("project_id", "creator", "title", "local_only",
-                      "permissions", "canonical_files"):
+                      "permissions", "canonical_files", "status",
+                      "evaluator_status", "created_at"):
             if state.get(field) != derived.get(field):
                 problems.append(
                     f"custody state {field} does not match ledger")

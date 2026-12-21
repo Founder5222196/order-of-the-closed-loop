@@ -53,6 +53,6 @@ this repository; attribution is not endorsement in either direction.
 
 All rights not expressly granted by CC BY-NC-SA 4.0 or, for covered code
 files, MPL-2.0 are reserved. Prior
-public availability of this work, and the timestamps in this repository's
-history, establish authorship and priority; they do not grant commercial
-rights to any party.
+public availability and repository history provide supporting chronology;
+they do not by themselves conclusively establish legal authorship, ownership,
+or priority, and they do not grant commercial rights to any party.

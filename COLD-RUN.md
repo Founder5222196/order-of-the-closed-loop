@@ -83,17 +83,26 @@ and return packet. It refuses a non-empty output directory.
 - Broker-mediated canonical commits without a valid one-time approval token
   bound to exact proposal files/base are refused; Boolean approval assertions
   authorize nothing.
-- Symlink escapes from canonical/staging custody paths are refused.
-- Custody state permissions and canonical inventory must match ledger-derived
-  state; ledger truncation against the state checkpoint is detected.
+- Static symlink escapes from canonical/staging custody paths are refused;
+  concurrent path substitution is not prevented.
+- Public broker operations take a project lock and reload state, so stale
+  instances do not overwrite newer state and approval consumption is
+  serialized within cooperating broker processes.
+- Custody state permissions, canonical inventory, status, evaluator status,
+  and creation time must match ledger-derived state; ledger truncation
+  against the state checkpoint is detected and ordinary appends cannot
+  re-anchor a damaged ledger.
 - Invalid, empty, or provenance-mismatched pending commits are refused;
-  partial approved transactions roll forward from exact staged bytes.
+  partial approved transactions roll forward only when every file matches
+  approved base or proposal; unknown canonical content is preserved and
+  recovery fails closed.
 - Local-only disclosure is refused inside mediated broker operations.
 - Retrieval returns FOUND, MISS, or CONFLICT receipts; FOUND hash matches
   returned bytes.
 - Creator corrections remain separate from original AI proposals.
 - Return packets are checked by a separately implemented verifier module for
-  completeness, extra files, state/ledger binding, and exact
+  completeness, extra files, manifest identity, finalization receipt binding,
+  state/ledger binding, approval actor/expiry/reuse, and exact
   proposal/approval/commit inventory.
 - Model switching does not itself transfer custody.
 - Direct same-user canonical modification is detected and causes refusal to

@@ -156,9 +156,12 @@ Creation Custody fails when:
   nothing;
 - silence grants no write, disclosure, publication, training, or transfer;
 - local-only external disclosure fails closed;
+- project lock + state reload serialize cooperating broker processes;
+  damaged ledgers cannot be re-anchored by ordinary appends;
 - pending-commit recovery validates schema, provenance, approval, and exact
-  inventory; invalid pending records fail closed and partial approved
-  transactions roll forward;
+  inventory; invalid pending records fail closed, unknown canonical content
+  is preserved, and partial approved transactions roll forward only from
+  base/proposal-consistent files;
 - return packet checked by separately implemented `tools/custody_verifier.py`
   for completeness, extra files, state/ledger binding, and exact
   proposal/approval/commit provenance.
