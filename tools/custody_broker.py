@@ -146,7 +146,12 @@ def _write_exclusive(path, data):
         raise BrokerError(f"temporary path already exists or symlink: {path}")
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        os.write(fd, data)
+        view = memoryview(data)
+        while view:
+            written = os.write(fd, view)
+            if written <= 0:
+                raise BrokerError("short write made no progress")
+            view = view[written:]
         os.fsync(fd)
     finally:
         os.close(fd)
@@ -182,7 +187,20 @@ class CustodyBroker:
     @classmethod
     def init(cls, project_dir, creator, title, files=None, local_only=True):
         root = Path(project_dir)
-        if root.exists() and any(root.iterdir()):
+        if root.is_symlink():
+            raise BrokerError("symlinked project root refused")
+        root.mkdir(parents=True, exist_ok=True)
+        shell = cls.__new__(cls)
+        shell.root = root
+        shell.lock_path = root / ".custody.lock"
+        with shell._project_lock():
+            return cls._init_locked(root, creator, title, files, local_only)
+
+    @classmethod
+    def _init_locked(cls, root, creator, title, files=None, local_only=True):
+        if root.is_symlink():
+            raise BrokerError("symlinked project root refused")
+        if any(root.iterdir()):
             raise BrokerError(f"project directory is not empty: {root}")
         (root / "canonical").mkdir(parents=True, exist_ok=True)
         (root / "staging").mkdir(parents=True, exist_ok=True)
@@ -324,6 +342,10 @@ class CustodyBroker:
                     not str(derived.get("status", "")).startswith("INVALID:"):
                 self.state["status"] = derived["status"]
                 changed = True
+            for field in ("permissions", "local_only"):
+                if self.state.get(field) != derived.get(field):
+                    self.state[field] = derived[field]
+                    changed = True
         if changed:
             self._save_state()
 
@@ -435,6 +457,7 @@ class CustodyBroker:
                     "status": details.get("status", "READY"),
                     "evaluator_status": details.get("evaluator_status", "OPEN"),
                     "created_at": details.get("created_at"),
+                    "creation_manifest_sha256": None,
                 }
             elif derived is None:
                 continue
@@ -449,6 +472,9 @@ class CustodyBroker:
                 derived["permissions"] = {
                     key: False for key in derived["permissions"]}
                 derived["local_only"] = True
+            elif event["kind"] == "CREATION_MANIFEST_ATTACHED":
+                derived["creation_manifest_sha256"] = details.get(
+                    "manifest_sha256")
             elif event["kind"] == "STATUS_TRANSITION":
                 frm, to = details.get("from"), details.get("to")
                 if frm != derived["status"] or to not in TRANSITIONS.get(frm, set()):
@@ -937,10 +963,11 @@ class CustodyBroker:
                             "state changed.",
                 details={"proposal_id": proposal_id,
                          "approval_event_id": approval["id"]})
-            self._append_event(
-                "STATUS_TRANSITION", actor="custody-broker",
-                description=f"Status transition {previous} -> STAGED.",
-                details={"from": previous, "to": "STAGED"})
+            if previous != "STAGED":
+                self._append_event(
+                    "STATUS_TRANSITION", actor="custody-broker",
+                    description=f"Status transition {previous} -> STAGED.",
+                    details={"from": previous, "to": "STAGED"})
             self.pending_path.unlink(missing_ok=True)
             return
         # Partial or complete approved transaction: roll forward from exact
@@ -1080,8 +1107,16 @@ class CustodyBroker:
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(source.read_bytes())
         declaration = self.root / "creation-manifest.json"
-        if declaration.is_file() and not declaration.is_symlink():
+        attached = self._derived_state().get("creation_manifest_sha256")
+        if attached:
+            if declaration.is_symlink() or not declaration.is_file() or \
+                    _bytes_hash(declaration.read_bytes()) != attached:
+                raise BrokerError(
+                    "attached creation manifest missing or substituted")
             shutil.copy2(declaration, output / "creation-manifest.json")
+        elif declaration.is_file() and not declaration.is_symlink():
+            raise BrokerError(
+                "unattached creation manifest present; attach it first")
         shutil.copy2(self.ledger_path, output / "ledger.jsonl")
         shutil.copy2(self.state_path, output / "custody-state.json")
         unresolved = [

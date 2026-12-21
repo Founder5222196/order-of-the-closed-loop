@@ -108,5 +108,28 @@ class CustodyRound3Tests(unittest.TestCase):
         self.assertTrue(ok, problems)
 
 
+    def test_attached_manifest_removal_blocks_packet(self):
+        source = self.base / "source.md"
+        source.write_text("base\n")
+        manifest_path = self.base / "creation.json"
+        cc.create_manifest(
+            manifest_path, creator="Creator", title="Work",
+            intent="Finish", permitted_use="Task only",
+            prohibited_use="Training", state_architecture="Local broker",
+            files=["source.md"], base=self.base)
+        self.broker.attach_creation_manifest(manifest_path, "Creator")
+        (self.root / "creation-manifest.json").unlink()
+        with self.assertRaises(cb.BrokerError):
+            self.broker.build_return_packet(self.base / "packet", "Creator")
+
+    def test_initialization_rejects_symlinked_project_root(self):
+        target = self.base / "target"
+        target.mkdir()
+        link = self.base / "link"
+        link.symlink_to(target)
+        with self.assertRaises(cb.BrokerError):
+            cb.CustodyBroker.init(link, creator="Creator", title="Work")
+
+
 if __name__ == "__main__":
     unittest.main()

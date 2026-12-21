@@ -71,9 +71,10 @@ class CustodyAdversarialTests(unittest.TestCase):
         state["state_hash"] = cb._state_hash(state)
         (self.root / "custody-state.json").write_text(json.dumps(state))
         broker = cb.CustodyBroker(self.root)
-        ok, problems = broker.verify()
-        self.assertFalse(ok)
-        self.assertTrue(any("does not match ledger" in p for p in problems))
+        # Ledger is authority: unanchored grant is reconciled away on open
+        # and gains no disclosure permission.
+        self.assertTrue(broker.state["local_only"])
+        self.assertFalse(broker.state["permissions"]["external_disclosure"])
         with self.assertRaises(cb.BrokerError):
             broker.disclose_external("AI", "vendor.example", "prompt")
 

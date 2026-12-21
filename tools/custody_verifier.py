@@ -167,6 +167,8 @@ def verify_return_packet(packet_dir):
             {k: v for k, v in final_event.items() if k != "event_hash"}):
         problems.append("finalization event hash mismatch")
 
+    events = [e for e in events if isinstance(e, dict) and
+              isinstance(e.get("details", {}), dict)]
     derived = None
     proposals = {}
     consumed_approvals = set()
@@ -184,6 +186,7 @@ def verify_return_packet(packet_dir):
                 "status": details.get("status", "READY"),
                 "evaluator_status": details.get("evaluator_status", "OPEN"),
                 "created_at": details.get("created_at"),
+                "creation_manifest_sha256": None,
             }
         elif derived is None:
             continue
@@ -202,6 +205,8 @@ def verify_return_packet(packet_dir):
             derived["permissions"] = {
                 key: False for key in derived["permissions"]}
             derived["local_only"] = True
+        elif event.get("kind") == "CREATION_MANIFEST_ATTACHED":
+            derived["creation_manifest_sha256"] = details.get("manifest_sha256")
         elif event.get("kind") == "STATUS_TRANSITION":
             frm, to = details.get("from"), details.get("to")
             if frm != derived["status"] or to not in TRANSITIONS.get(frm, set()):
@@ -257,9 +262,17 @@ def verify_return_packet(packet_dir):
                     problems.append(
                         f"commit event {event.get('sequence')}: "
                         "approval inventory mismatch")
-            for relative, item in details.get("files", {}).items():
+            for relative, item in (details.get("files", {})
+                                   if isinstance(details.get("files", {}), dict)
+                                   else {}).items():
                 derived["canonical_files"][relative] = item
 
+    if derived is not None and derived.get("creation_manifest_sha256"):
+        declaration = packet / "creation-manifest.json"
+        if not declaration.is_file() or hashlib.sha256(
+                declaration.read_bytes()).hexdigest() != \
+                derived["creation_manifest_sha256"]:
+            problems.append("creation manifest does not match attachment event")
     if derived is None:
         problems.append("custody opening event missing")
     else:
