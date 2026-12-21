@@ -61,9 +61,14 @@ Possession of the record does not manufacture standing. Fluency does not
 manufacture witness. Access does not manufacture permission for training,
 publicity, transfer, or other secondary use.
 
-Tool: `tools/creation_custody.py` — open a hash-chained custody manifest,
-append contribution provenance, verify file integrity, and assemble a
-return packet. Candidate specification:
+Tools: `tools/creation_custody.py` opens a hash-chained custody manifest,
+appends contribution provenance, verifies file integrity, and assembles a
+return packet. `tools/custody_broker.py` enforces the conversion gates:
+model output stages separately from canonical files, retrieval returns a
+receipt or an explicit miss/conflict, creator corrections preserve the
+original proposal, canonical commit requires provenance and creator
+approval, local-only disclosure fails closed, and completion requires an
+independently verified return packet. Candidate specification:
 [CREATION-CUSTODY-CANDIDATE.md](CREATION-CUSTODY-CANDIDATE.md). Uncertified;
 evaluator seat OPEN.
 

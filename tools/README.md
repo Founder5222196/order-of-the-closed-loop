@@ -84,6 +84,52 @@ ownership, truth, deletion of outside copies, or operator custody.
 Candidate specification: `../CREATION-CUSTODY-CANDIDATE.md`. Uncertified;
 evaluator seat OPEN.
 
+## custody_broker.py
+
+Minimal local custody broker: the model may generate, but generation does
+not become canonical state, continuity, disclosure, or completion without a
+gate. Standard library only, Python 3.8+.
+
+```bash
+# Register canonical files locally; local-only is the default
+python3 tools/custody_broker.py init project \
+  --creator "Creator name" --title "Work title" \
+  --files work.md=work.md
+
+# Authorize a run, then stage model output outside canonical state
+python3 tools/custody_broker.py authorize project \
+  --actor "Creator name" --purpose "Edit the draft"
+python3 tools/custody_broker.py stage project \
+  --actor "AI instrument" --description "Proposed closing paragraph" \
+  proposal.md=work.md
+
+# Retrieval returns a receipt: FOUND, MISS, or CONFLICT
+python3 tools/custody_broker.py retrieve project \
+  --actor "AI instrument" work.md
+
+# Commit requires provenance and explicit creator approval;
+# silence grants no canonical write
+python3 tools/custody_broker.py commit project <proposal-id> \
+  --actor "Creator name" --creator-approved
+
+# Verify project integrity and assemble an independently checkable packet
+python3 tools/custody_broker.py verify project
+python3 tools/custody_broker.py return-packet project \
+  --actor "Creator name" --output-dir return-packet
+python3 tools/custody_broker.py verify-packet return-packet
+```
+
+Canonical files live in `project/canonical/`; proposals live in
+`project/staging/<proposal-id>/`; events are hash-chained in
+`project/ledger.jsonl`. Creator corrections append a new staged proposal
+without erasing the original. Local-only disclosure fails closed.
+Interrupted commits recover as completed, aborted, or conflicting.
+
+Boundary: the broker detects unauthorized canonical changes and refuses to
+commit over them. Preventing same-user direct writes requires an OS
+sandbox, separate user, container, or equivalent boundary. Vendor copies
+cannot be recovered by local record-keeping.
+
 Tests: `python3 -m unittest discover -s tests`
 
 Licensing: CC BY-NC-SA 4.0 non-commercial; commercial use requires a

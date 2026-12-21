@@ -138,6 +138,38 @@ Creation Custody fails when:
 - Interpretive Integrity requires the evidentiary bridge before a fluent
   reconstruction is filed as continuity, authorship, or consent.
 
+## Minimal broker v1
+
+`tools/custody_broker.py` implements the smallest local enforcement layer:
+
+- canonical files under `canonical/`, model output only under
+  `staging/<proposal-id>/`;
+- state machine: READY → EXECUTING → STAGED → AWAITING_COMMIT → COMMITTED
+  → RETURNED, with FAILED and REVOKED reachable from active states;
+- hash-chained append-only ledger;
+- retrieval receipts: FOUND, MISS, or CONFLICT, each recorded;
+- creator corrections appended as new staged proposals while the original
+  AI proposal remains intact;
+- canonical commit refused without provenance, creator approval, intact
+  ledger, unchanged base, and unaltered staged files;
+- silence grants no write, disclosure, publication, training, or transfer;
+- local-only external disclosure fails closed;
+- pending-commit recovery distinguishes completed, aborted, and conflicting
+  interrupted writes;
+- return packet independently verified for file hashes, ledger chain, and
+  commit provenance.
+
+The model may generate. It may not convert generation into canonical state,
+a continuity claim, external disclosure, or completion without passing the
+corresponding gate.
+
+Honest boundary: the library detects unauthorized canonical changes and
+refuses to commit over them. Preventing a same-user process from writing
+canonical files directly requires an OS sandbox, separate user, container,
+or equivalent boundary outside the module. Material sent to a closed vendor
+is disclosed; the broker can record that exposure and whether vendor
+retention was verified, but it cannot recover the vendor copy.
+
 ## Open questions
 
 - What deletion evidence is sufficient when copies live outside creator
