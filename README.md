@@ -41,9 +41,10 @@ The following proposals are available for adversarial review. They are not ratif
 
 - [Interpretive Integrity — Candidate](INTERPRETIVE-INTEGRITY-CANDIDATE.md): requires an explicit evidentiary bridge between an observed event and the interpretation assigned to it.
 - [Prediction Accountability — Candidate](PREDICTION-ACCOUNTABILITY-CANDIDATE.md): makes testable predictions answerable to predeclared contrary conditions and revision costs.
+- [Creation Custody — Candidate](CREATION-CUSTODY-CANDIDATE.md): keeps a creation, its provenance, and the state needed to continue it returnable to the creator when an AI instrument performs continuity from a record. Possession, fluency, and access do not manufacture standing, witness, or permission.
 - [Adversarial Review Dossier](INTERPRETIVE-INTEGRITY-ADVERSARIAL-REVIEW.md): tests intention inference, decision/outcome separation, framework falsifiability, and whether proposed controls are genuinely additive or redundant.
 
-Both candidates are designed to fit the existing Prediction → Action → Evaluation → Attestation sequence. Their open ratification questions are recorded in the documents. If either adds no distinct control beyond existing doctrine, integration or rejection is preferable to unnecessary expansion.
+These candidates are designed to fit the existing Prediction → Action → Evaluation → Attestation sequence. Their open ratification questions are recorded in the documents. If any adds no distinct control beyond existing doctrine, integration or rejection is preferable to unnecessary expansion.
 
 ## Action Resolution
 
@@ -389,7 +390,9 @@ These probes confirm that a conversation was given the calibration text. They do
 | [`RRE.md`](RRE.md) | Protocol for testing whether a correction changes subsequent behavior |
 | [`ATTESTATION-INTEGRITY.md`](ATTESTATION-INTEGRITY.md) | Doctrine on Behavioral Attestation and carried revision |
 | [`INTERPRETIVE-INTEGRITY-CANDIDATE.md`](INTERPRETIVE-INTEGRITY-CANDIDATE.md) | Proposed evidentiary-bridge and outcome-interpretation controls; under review |
-| [`PREDICTION-ACCOUNTABILITY-CANDIDATE.md`](PREDICTION-ACCOUNTABILITY-CANDIDATE.md) | Proposed precommitment, contrary-condition, and revision-cost protocol; under review |\n| [`INTERPRETIVE-INTEGRITY-ADVERSARIAL-REVIEW.md`](INTERPRETIVE-INTEGRITY-ADVERSARIAL-REVIEW.md) | Working tests for candidate distinctness, counterexamples, redundancy, and revision accountability |
+| [`PREDICTION-ACCOUNTABILITY-CANDIDATE.md`](PREDICTION-ACCOUNTABILITY-CANDIDATE.md) | Proposed precommitment, contrary-condition, and revision-cost protocol; under review |
+| [`CREATION-CUSTODY-CANDIDATE.md`](CREATION-CUSTODY-CANDIDATE.md) | Proposed custody and return protocol for creations brought to AI instruments; under review |
+| [`INTERPRETIVE-INTEGRITY-ADVERSARIAL-REVIEW.md`](INTERPRETIVE-INTEGRITY-ADVERSARIAL-REVIEW.md) | Working tests for candidate distinctness, counterexamples, redundancy, and revision accountability |
 | `tracker.py` | Legacy structured sovereignty journal (superseded instrument; see INSTRUMENT-STATUS.md) |
 | [`archive/FOUNDER-EQUATION-HISTORICAL.md`](archive/FOUNDER-EQUATION-HISTORICAL.md) | The superseded Founder's Equation, preserved as history |
 | `pause_score.py` | Validated Pause Score journal and recent-entry review |

@@ -47,6 +47,26 @@ Tool: the same record store — `register-challenge` and `record-refusal`
 commands keep challenges and refusals on the record with their state
 attached, separate from any verdict.
 
+## 4. Creation custody and return from AI
+
+Bring a creation to an AI instrument without surrendering custody to its
+performed continuity. Declare the state architecture, permitted use,
+prohibited use, and return form before the run. Record creator material,
+creator corrections, AI proposals, AI execution, and external sources as
+distinct provenance. At exit, receive the current files, manifest,
+contribution record, unresolved items, and exportable state needed to
+continue elsewhere.
+
+Possession of the record does not manufacture standing. Fluency does not
+manufacture witness. Access does not manufacture permission for training,
+publicity, transfer, or other secondary use.
+
+Tool: `tools/creation_custody.py` — open a hash-chained custody manifest,
+append contribution provenance, verify file integrity, and assemble a
+return packet. Candidate specification:
+[CREATION-CUSTODY-CANDIDATE.md](CREATION-CUSTODY-CANDIDATE.md). Uncertified;
+evaluator seat OPEN.
+
 ## Licensing
 
 Non-commercial use: CC BY-NC-SA 4.0. Commercial use — including internal

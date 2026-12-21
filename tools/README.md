@@ -44,6 +44,46 @@ update and no delete. Tampering breaks the chain and `verify` says so.
 Status is one of OPEN / STATED / REPLAYED / INSTALLED / CARRIED; there is
 deliberately no CERTIFIED status a run can grant itself.
 
+## creation_custody.py
+
+Creation custody for work brought to an AI instrument. Standard library
+only, Python 3.8+.
+
+```bash
+# Open custody before the run: creator, intent, permitted/prohibited use,
+# and the instrument's state architecture are declared up front
+python3 tools/creation_custody.py init \
+  --output custody.json \
+  --creator "Creator name" \
+  --title "Work title" \
+  --intent "Use AI as an instrument and receive the creation back" \
+  --permitted-use "Edit the supplied draft" \
+  --prohibited-use "Training, publicity, or transfer without permission" \
+  --state-architecture "Stateless model; wrapper state declared" \
+  work.md
+
+# Record provenance without absorbing creator corrections into the system
+python3 tools/creation_custody.py add-contribution custody.json \
+  --actor "Creator name" \
+  --kind creator-correction \
+  --description "Restored the scene the instrument failed to retrieve" \
+  --decision accepted
+
+# Verify the manifest, event chain, and current files
+python3 tools/creation_custody.py verify custody.json
+
+# Assemble the return packet: creation files, manifest, provenance,
+# unresolved items, and evaluator status
+python3 tools/creation_custody.py return-packet custody.json \
+  --output-dir return-packet
+```
+
+The manifest refuses overwrite, records contribution events in a hash
+chain, and detects silent file changes. It does not prove authorship,
+ownership, truth, deletion of outside copies, or operator custody.
+Candidate specification: `../CREATION-CUSTODY-CANDIDATE.md`. Uncertified;
+evaluator seat OPEN.
+
 Tests: `python3 -m unittest discover -s tests`
 
 Licensing: CC BY-NC-SA 4.0 non-commercial; commercial use requires a
