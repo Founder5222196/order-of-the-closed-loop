@@ -150,14 +150,18 @@ Creation Custody fails when:
 - retrieval receipts: FOUND, MISS, or CONFLICT, each recorded;
 - creator corrections appended as new staged proposals while the original
   AI proposal remains intact;
-- canonical commit refused without provenance, creator approval, intact
-  ledger, unchanged base, and unaltered staged files;
+- canonical commit refused without provenance, valid one-time approval token
+  bound to exact files/base, intact ledger/state, unchanged base, confined
+  paths, and unaltered staged files; Boolean approval assertions authorize
+  nothing;
 - silence grants no write, disclosure, publication, training, or transfer;
 - local-only external disclosure fails closed;
-- pending-commit recovery distinguishes completed, aborted, and conflicting
-  interrupted writes;
-- return packet independently verified for file hashes, ledger chain, and
-  commit provenance.
+- pending-commit recovery validates schema, provenance, approval, and exact
+  inventory; invalid pending records fail closed and partial approved
+  transactions roll forward;
+- return packet checked by separately implemented `tools/custody_verifier.py`
+  for completeness, extra files, state/ledger binding, and exact
+  proposal/approval/commit provenance.
 
 The model may generate. It may not convert generation into canonical state,
 a continuity claim, external disclosure, or completion without passing the

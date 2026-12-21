@@ -92,13 +92,15 @@ def run_demo(output_dir):
     record("model switch custody", "reproduced",
            f"Model B staged proposal {proposal_b} under same broker rules.")
 
-    broker.commit(correction_id, "Cold-Run Creator", creator_approved=True)
+    token = broker.issue_approval(correction_id, "Cold-Run Creator")
+    broker.commit(correction_id, "Cold-Run Creator", approval_token=token)
     record("approved correction commit", "reproduced",
            "Canonical state changed only through broker commit.")
 
     broker.build_return_packet(packet, "Cold-Run Creator")
-    ok, problems = cb.verify_return_packet(packet)
-    record("independent packet verification",
+    import custody_verifier as cv
+    ok, problems = cv.verify_return_packet(packet)
+    record("separate verifier packet check",
            "reproduced" if ok else "contradicted",
            problems or "Packet hashes, ledger chain, and commit provenance verify.")
 

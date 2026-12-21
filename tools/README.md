@@ -107,16 +107,18 @@ python3 tools/custody_broker.py stage project \
 python3 tools/custody_broker.py retrieve project \
   --actor "AI instrument" work.md
 
-# Commit requires provenance and explicit creator approval;
-# silence grants no canonical write
+# Issue one-time approval bound to exact proposal files/base, then commit.
+# Boolean approval assertions authorize nothing; silence grants no write.
+python3 tools/custody_broker.py approve project <proposal-id> \
+  --actor "Creator name"
 python3 tools/custody_broker.py commit project <proposal-id> \
-  --actor "Creator name" --creator-approved
+  --actor "Creator name" --approval-token <token>
 
-# Verify project integrity and assemble an independently checkable packet
+# Verify project integrity and assemble a separately checkable packet
 python3 tools/custody_broker.py verify project
 python3 tools/custody_broker.py return-packet project \
   --actor "Creator name" --output-dir return-packet
-python3 tools/custody_broker.py verify-packet return-packet
+python3 tools/custody_verifier.py return-packet
 ```
 
 Canonical files live in `project/canonical/`; proposals live in
@@ -141,7 +143,7 @@ detection boundary.
 ```bash
 python3 tools/cold_run_demo.py \
   --output-dir /tmp/creation-custody-cold-run
-python3 tools/custody_broker.py verify-packet \
+python3 tools/custody_verifier.py \
   /tmp/creation-custody-cold-run/return-packet
 ```
 

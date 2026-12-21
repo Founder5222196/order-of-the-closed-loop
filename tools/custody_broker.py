@@ -17,9 +17,9 @@ broker gate:
 
 Canonical files live under ``canonical/``. Model output is written only to
 ``staging/<proposal-id>/``. The broker records hash-chained events in
-``ledger.jsonl``, mediates commits atomically, appends creator corrections
+``ledger.jsonl``, mediates recoverable commits, appends creator corrections
 without erasing the original proposal, and builds a return packet that a
-separate verifier can check.
+separately implemented verifier can check.
 
 Honest boundary: this library detects unauthorized canonical changes and
 refuses to commit over them. Preventing a same-user process from writing
@@ -34,12 +34,13 @@ Standard library only. Candidate implementation; evaluator seat OPEN.
 
 import argparse
 import hashlib
+import hmac
 import json
 import os
 import shutil
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA = "custody-broker/1"
@@ -108,6 +109,36 @@ def _safe_relative(raw):
     return path.as_posix()
 
 
+def _state_hash(state):
+    return _hash({k: v for k, v in state.items() if k != "state_hash"})
+
+
+def _assert_no_symlinks(root, relative=None):
+    root = Path(root)
+    if root.is_symlink():
+        raise BrokerError(f"symlink refused in custody path: {root}")
+    current = root
+    parts = Path(relative).parts if relative else ()
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            raise BrokerError(f"symlink refused in custody path: {current}")
+    if relative is None and root.exists():
+        for path in root.rglob("*"):
+            if path.is_symlink():
+                raise BrokerError(f"symlink refused in custody path: {path}")
+
+
+def _confined_path(root, relative):
+    relative = _safe_relative(relative)
+    _assert_no_symlinks(root, relative)
+    root_resolved = Path(root).resolve()
+    destination = (root_resolved / relative).resolve()
+    if destination != root_resolved and root_resolved not in destination.parents:
+        raise BrokerError(f"path escapes custody root: {relative}")
+    return Path(root) / relative
+
+
 class CustodyBroker:
     """One creator, one computer, one canonical project directory."""
 
@@ -159,7 +190,10 @@ class CustodyBroker:
             },
             "canonical_files": inventory,
             "evaluator_status": "OPEN",
+            "ledger_sequence": 0,
+            "ledger_head": GENESIS,
         }
+        state["state_hash"] = _state_hash(state)
         (root / "custody-state.json").write_text(
             json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         (root / "ledger.jsonl").write_text("", encoding="utf-8")
@@ -173,12 +207,19 @@ class CustodyBroker:
         broker.state = state
         broker._append_event("CUSTODY_OPENED", actor=state["creator"],
                              description="Canonical project registered locally.",
-                             details={"local_only": bool(local_only),
-                                      "files": sorted(inventory)})
+                             details={
+                                 "project_id": state["project_id"],
+                                 "creator": state["creator"],
+                                 "title": state["title"],
+                                 "local_only": bool(local_only),
+                                 "permissions": dict(state["permissions"]),
+                                 "canonical_files": inventory,
+                             })
         return broker
 
     # -- state and ledger -------------------------------------------------
     def _save_state(self):
+        self.state["state_hash"] = _state_hash(self.state)
         self.state_path.write_text(
             json.dumps(self.state, indent=2, sort_keys=True) + "\n",
             encoding="utf-8")
@@ -214,12 +255,20 @@ class CustodyBroker:
         event["event_hash"] = _hash(event)
         with self.ledger_path.open("a", encoding="utf-8") as handle:
             handle.write(_canonical(event) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        self.state["ledger_sequence"] = event["sequence"]
+        self.state["ledger_head"] = event["event_hash"]
+        self._save_state()
         return event
 
     def verify_ledger(self):
         problems = []
         prev = GENESIS
-        for index, event in enumerate(self.events(), start=1):
+        events = self.events()
+        if not events:
+            problems.append("ledger is empty")
+        for index, event in enumerate(events, start=1):
             if event.get("sequence") != index:
                 problems.append(f"event {index}: sequence mismatch")
             if event.get("prev_hash") != prev:
@@ -229,19 +278,75 @@ class CustodyBroker:
             if event.get("event_hash") != expect:
                 problems.append(f"event {index}: event_hash mismatch")
             prev = event.get("event_hash", prev)
+        if events:
+            if self.state.get("ledger_sequence") != len(events):
+                problems.append("ledger checkpoint sequence mismatch")
+            if self.state.get("ledger_head") != events[-1].get("event_hash"):
+                problems.append("ledger checkpoint head mismatch")
+        if self.state.get("state_hash") != _state_hash(self.state):
+            problems.append("custody state hash mismatch")
+        return not problems, problems
+
+    def _derived_state(self):
+        derived = None
+        for event in self.events():
+            details = event.get("details", {})
+            if event["kind"] == "CUSTODY_OPENED":
+                derived = {
+                    "project_id": details.get("project_id"),
+                    "creator": details.get("creator"),
+                    "title": details.get("title"),
+                    "local_only": details.get("local_only"),
+                    "permissions": dict(details.get("permissions", {})),
+                    "canonical_files": dict(details.get("canonical_files", {})),
+                }
+            elif derived is None:
+                continue
+            elif event["kind"] in ("PERMISSION_GRANTED", "PERMISSION_REVOKED"):
+                permission = details.get("permission")
+                granted = bool(details.get("granted"))
+                if permission in derived["permissions"]:
+                    derived["permissions"][permission] = granted
+                if permission == "external_disclosure" and granted:
+                    derived["local_only"] = False
+            elif event["kind"] == "PERMISSIONS_REVOKED":
+                derived["permissions"] = {
+                    key: False for key in derived["permissions"]}
+                derived["local_only"] = True
+            elif event["kind"] in ("CANONICAL_COMMIT", "COMMIT_RECOVERED"):
+                for relative, item in details.get("files", {}).items():
+                    derived["canonical_files"][relative] = item
+        return derived
+
+    def verify_state(self):
+        problems = []
+        derived = self._derived_state()
+        if derived is None:
+            return False, ["custody opening event missing"]
+        for field in ("project_id", "creator", "title", "local_only",
+                      "permissions", "canonical_files"):
+            if self.state.get(field) != derived.get(field):
+                problems.append(f"custody state {field} does not match ledger")
         return not problems, problems
 
     def verify_canonical(self):
         problems = []
         recorded = self.state.get("canonical_files", {})
         actual = {}
+        try:
+            _assert_no_symlinks(self.canonical_dir)
+        except BrokerError as exc:
+            problems.append(str(exc))
         if self.canonical_dir.exists():
             for path in sorted(self.canonical_dir.rglob("*")):
+                if path.is_symlink():
+                    continue
                 if path.is_file():
                     relative = path.relative_to(self.canonical_dir).as_posix()
+                    data = path.read_bytes()
                     actual[relative] = {
-                        "sha256": _file_hash(path),
-                        "bytes": path.stat().st_size,
+                        "sha256": _bytes_hash(data),
+                        "bytes": len(data),
                     }
         for relative in sorted(set(recorded) | set(actual)):
             if relative not in recorded:
@@ -254,8 +359,10 @@ class CustodyBroker:
 
     def verify(self):
         ledger_ok, ledger_problems = self.verify_ledger()
+        state_ok, state_problems = self.verify_state()
         canonical_ok, canonical_problems = self.verify_canonical()
-        return ledger_ok and canonical_ok, ledger_problems + canonical_problems
+        return (ledger_ok and state_ok and canonical_ok,
+                ledger_problems + state_problems + canonical_problems)
 
     def _require_intact(self):
         ok, problems = self.verify()
@@ -292,7 +399,7 @@ class CustodyBroker:
         for relative, content in files.items():
             relative = _safe_relative(relative)
             data = content.encode("utf-8") if isinstance(content, str) else bytes(content)
-            destination = proposal_dir / relative
+            destination = _confined_path(proposal_dir, relative)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(data)
             inventory[relative] = {
@@ -311,8 +418,12 @@ class CustodyBroker:
         """Return canonical content only with a receipt; misses stay misses."""
         relative = _safe_relative(relative)
         recorded = self.state["canonical_files"].get(relative)
-        path = self.canonical_dir / relative
-        if recorded is None or not path.is_file():
+        try:
+            path = _confined_path(self.canonical_dir, relative)
+        except BrokerError:
+            path = self.canonical_dir / relative
+            recorded = None
+        if recorded is None or path.is_symlink() or not path.is_file():
             receipt = {
                 "status": "MISS",
                 "path": relative,
@@ -324,8 +435,9 @@ class CustodyBroker:
                                description=f"Retrieval miss: {relative}",
                                details=receipt)
             return receipt, None
-        actual_hash = _file_hash(path)
-        if actual_hash != recorded["sha256"]:
+        data = path.read_bytes()
+        actual_hash = _bytes_hash(data)
+        if actual_hash != recorded["sha256"] or len(data) != recorded["bytes"]:
             receipt = {
                 "status": "CONFLICT",
                 "path": relative,
@@ -349,10 +461,12 @@ class CustodyBroker:
         self._append_event("RETRIEVAL", actor=actor,
                            description=f"Retrieved canonical file: {relative}",
                            details=receipt)
-        return receipt, path.read_bytes()
+        return receipt, data
 
     def correct_proposal(self, proposal_id, actor, description, files):
         """Append a creator correction; the original proposal remains staged."""
+        if actor != self.state["creator"]:
+            raise BrokerError("creator correction actor does not match custody creator")
         original = self._proposal_event(proposal_id)
         correction_id = uuid.uuid4().hex
         correction_dir = self.staging_dir / correction_id
@@ -360,7 +474,7 @@ class CustodyBroker:
         for relative, content in files.items():
             relative = _safe_relative(relative)
             data = content.encode("utf-8") if isinstance(content, str) else bytes(content)
-            destination = correction_dir / relative
+            destination = _confined_path(correction_dir, relative)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(data)
             inventory[relative] = {
@@ -375,7 +489,7 @@ class CustodyBroker:
                 "original_event_id": original["id"],
                 "files": inventory,
                 "base": original["details"].get("base", {}),
-                "decision": "accepted",
+                "decision": "undecided",
             })
         self._transition("STAGED")
         return correction_id, event
@@ -387,49 +501,139 @@ class CustodyBroker:
                 return event
         raise BrokerError(f"no provenance event for proposal {proposal_id}")
 
-    def commit(self, proposal_id, actor, creator_approved=False):
-        """Commit a staged proposal only with provenance and creator approval.
+    def issue_approval(self, proposal_id, actor, expires_minutes=15):
+        """Issue a one-time approval token bound to exact proposal content.
 
-        Silence is not approval. A missing provenance event, changed base,
-        or integrity failure refuses the write.
+        This prevents a caller-supplied Boolean, stale approval, or replay
+        from authorizing a different commit. It does not authenticate a
+        hostile same-user operator; that requires an OS/key boundary.
         """
-        if not creator_approved:
-            self._append_event(
-                "COMMIT_REFUSED", actor=actor,
-                description="Canonical write refused: creator approval absent.",
-                details={"proposal_id": proposal_id})
-            raise BrokerError("creator approval required; silence grants no write")
         self._require_intact()
+        if actor != self.state["creator"]:
+            raise BrokerError("approval actor does not match custody creator")
         event = self._proposal_event(proposal_id)
         files = event["details"].get("files", {})
         base = event["details"].get("base", {})
         if not files:
+            raise BrokerError("proposal provenance has no files; approval refused")
+        for relative, recorded_base in base.items():
+            if self.state["canonical_files"].get(relative) != recorded_base:
+                raise BrokerError(
+                    f"base changed since staging for {relative}; approval refused")
+            _confined_path(self.canonical_dir, relative)
+            staged = _confined_path(self.staging_dir / proposal_id, relative)
+            if staged.is_symlink() or not staged.is_file() or \
+                    _bytes_hash(staged.read_bytes()) != files[relative]["sha256"]:
+                raise BrokerError(f"staged file missing or altered: {relative}")
+        token = uuid.uuid4().hex + uuid.uuid4().hex
+        expires_at = (datetime.now(timezone.utc) +
+                      timedelta(minutes=expires_minutes)).isoformat()
+        self._append_event(
+            "APPROVAL_ISSUED", actor=actor,
+            description=f"One-time approval issued for proposal {proposal_id}.",
+            details={
+                "proposal_id": proposal_id,
+                "provenance_event_id": event["id"],
+                "files": files,
+                "base": base,
+                "token_hash": _bytes_hash(token.encode("utf-8")),
+                "expires_at": expires_at,
+            })
+        return token
+
+    def _approval_event(self, proposal_id, approval_token):
+        if not approval_token:
+            return None
+        token_hash = _bytes_hash(str(approval_token).encode("utf-8"))
+        used = {
+            event["details"].get("approval_event_id")
+            for event in self.events()
+            if event["kind"] in ("CANONICAL_COMMIT", "COMMIT_RECOVERED")
+        }
+        for event in reversed(self.events()):
+            details = event["details"]
+            if event["kind"] != "APPROVAL_ISSUED":
+                continue
+            if details.get("proposal_id") != proposal_id:
+                continue
+            if not hmac.compare_digest(details.get("token_hash", ""), token_hash):
+                continue
+            if event["id"] in used:
+                raise BrokerError("approval token already used")
+            if datetime.fromisoformat(details["expires_at"]) < datetime.now(timezone.utc):
+                raise BrokerError("approval token expired")
+            return event
+        return None
+
+    def commit(self, proposal_id, actor, creator_approved=False,
+               approval_token=None):
+        """Commit only with provenance and a one-time approval token.
+
+        ``creator_approved`` is retained only to refuse old Boolean-only
+        calls explicitly; it no longer authorizes anything.
+        """
+        approval = self._approval_event(proposal_id, approval_token)
+        if approval is None or actor != self.state["creator"]:
+            self._append_event(
+                "COMMIT_REFUSED", actor=actor,
+                description="Canonical write refused: valid one-time creator "
+                            "approval token absent.",
+                details={"proposal_id": proposal_id,
+                         "boolean_assertion_supplied": bool(creator_approved)})
+            raise BrokerError(
+                "valid one-time approval token required; Boolean assertion "
+                "grants no write")
+        self._require_intact()
+        event = self._proposal_event(proposal_id)
+        files = event["details"].get("files", {})
+        base = event["details"].get("base", {})
+        if approval["details"].get("provenance_event_id") != event["id"] or \
+                approval["details"].get("files") != files or \
+                approval["details"].get("base") != base:
+            raise BrokerError("approval does not match exact proposal; commit refused")
+        if not files:
             raise BrokerError("proposal provenance has no files; commit refused")
+        staged_data = {}
         for relative, recorded_base in base.items():
             current = self.state["canonical_files"].get(relative)
             if current != recorded_base:
                 raise BrokerError(
                     f"base changed since staging for {relative}; commit refused")
-        self._transition("AWAITING_COMMIT")
+            _confined_path(self.canonical_dir, relative)
+            staged = _confined_path(self.staging_dir / proposal_id, relative)
+            if staged.is_symlink() or not staged.is_file():
+                raise BrokerError(f"staged file missing or symlink: {relative}")
+            data = staged.read_bytes()
+            if _bytes_hash(data) != files[relative]["sha256"] or \
+                    len(data) != files[relative]["bytes"]:
+                raise BrokerError(f"staged file altered: {relative}")
+            staged_data[relative] = data
+        transaction_id = uuid.uuid4().hex
         pending = {
+            "schema": "custody-pending-commit/1",
+            "transaction_id": transaction_id,
             "proposal_id": proposal_id,
             "provenance_event_id": event["id"],
+            "approval_event_id": approval["id"],
             "files": files,
             "base": base,
             "actor": actor,
             "created_at": _now(),
         }
+        pending["pending_hash"] = _hash(pending)
         self.pending_path.write_text(
             json.dumps(pending, indent=2, sort_keys=True) + "\n",
             encoding="utf-8")
-        for relative in files:
-            source = self.staging_dir / proposal_id / relative
-            if not source.is_file() or _file_hash(source) != files[relative]["sha256"]:
-                raise BrokerError(f"staged file missing or altered: {relative}")
-            destination = self.canonical_dir / relative
+        with self.pending_path.open("rb") as handle:
+            os.fsync(handle.fileno())
+        self._transition("AWAITING_COMMIT")
+        for relative, data in staged_data.items():
+            destination = _confined_path(self.canonical_dir, relative)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            temporary = destination.with_name(destination.name + ".custody-tmp")
-            shutil.copy2(source, temporary)
+            _assert_no_symlinks(self.canonical_dir, relative)
+            temporary = destination.with_name(
+                destination.name + f".custody-{transaction_id}.tmp")
+            temporary.write_bytes(data)
             os.replace(temporary, destination)
             self.state["canonical_files"][relative] = files[relative]
         self._save_state()
@@ -438,7 +642,10 @@ class CustodyBroker:
             description=f"Committed staged proposal {proposal_id}.",
             details={"proposal_id": proposal_id,
                      "provenance_event_id": event["id"],
-                     "files": files})
+                     "approval_event_id": approval["id"],
+                     "transaction_id": transaction_id,
+                     "files": files,
+                     "base": base})
         self.pending_path.unlink(missing_ok=True)
         self._transition("COMMITTED")
         return commit_event
@@ -446,51 +653,103 @@ class CustodyBroker:
     def _recover_pending_commit(self):
         if not self.pending_path.exists():
             return
-        pending = json.loads(self.pending_path.read_text(encoding="utf-8"))
-        files = pending.get("files", {})
-        base = pending.get("base", {})
-        all_proposed = True
-        all_base = True
-        for relative, proposed in files.items():
-            path = self.canonical_dir / relative
-            actual = None
-            if path.is_file():
-                actual = {"sha256": _file_hash(path),
-                          "bytes": path.stat().st_size}
-            if actual != proposed:
-                all_proposed = False
-            if actual != base.get(relative):
-                all_base = False
-        if all_proposed:
-            for relative, proposed in files.items():
-                self.state["canonical_files"][relative] = proposed
-            self.state["status"] = "COMMITTED"
+        try:
+            pending = json.loads(self.pending_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise BrokerError(f"invalid pending commit record: {exc}") from exc
+        files = pending.get("files")
+        base = pending.get("base")
+        proposal_id = pending.get("proposal_id")
+        valid_hash = pending.get("pending_hash") == _hash(
+            {k: v for k, v in pending.items() if k != "pending_hash"})
+        try:
+            event = self._proposal_event(proposal_id)
+        except BrokerError:
+            event = None
+        approval = None
+        for candidate in self.events():
+            if candidate["id"] == pending.get("approval_event_id") and \
+                    candidate["kind"] == "APPROVAL_ISSUED":
+                approval = candidate
+        invalid = (
+            pending.get("schema") != "custody-pending-commit/1" or
+            not valid_hash or not isinstance(files, dict) or not files or
+            not isinstance(base, dict) or event is None or approval is None or
+            pending.get("provenance_event_id") != event["id"] or
+            files != event["details"].get("files") or
+            base != event["details"].get("base") or
+            approval["details"].get("proposal_id") != proposal_id or
+            approval["details"].get("files") != files or
+            approval["details"].get("base") != base or
+            pending.get("actor") != self.state.get("creator")
+        )
+        if invalid:
+            self.state["status"] = "FAILED"
             self._save_state()
             self._append_event(
-                "COMMIT_RECOVERED", actor="custody-broker",
-                description="Recovered a completed canonical write after "
-                            "interruption; no false commit was recorded.",
-                details={"proposal_id": pending.get("proposal_id"),
-                         "provenance_event_id": pending.get("provenance_event_id"),
-                         "files": files})
-        elif all_base:
+                "COMMIT_CONFLICT", actor="custody-broker",
+                description="Invalid pending commit refused; no provenance "
+                            "was manufactured.",
+                details={"proposal_id": proposal_id})
+            raise BrokerError("invalid pending commit; project FAILED")
+        actuals = {}
+        for relative in files:
+            try:
+                path = _confined_path(self.canonical_dir, relative)
+            except BrokerError:
+                path = None
+            if path is None or path.is_symlink() or not path.is_file():
+                actuals[relative] = None
+            else:
+                data = path.read_bytes()
+                actuals[relative] = {"sha256": _bytes_hash(data),
+                                     "bytes": len(data)}
+        all_proposed = all(actuals[r] == files[r] for r in files)
+        all_base = all(actuals[r] == base.get(r) for r in files)
+        if all_base and not all_proposed:
             self._append_event(
                 "COMMIT_ABORTED", actor="custody-broker",
                 description="Recovered an interrupted commit before canonical "
                             "state changed.",
-                details={"proposal_id": pending.get("proposal_id")})
-        else:
-            self._append_event(
-                "COMMIT_CONFLICT", actor="custody-broker",
-                description="Interrupted commit left canonical state neither "
-                            "at base nor proposal; manual review required.",
-                details={"proposal_id": pending.get("proposal_id")})
-            self.state["status"] = "FAILED"
-            self._save_state()
-            raise BrokerError("interrupted commit conflict; project FAILED")
+                details={"proposal_id": proposal_id,
+                         "approval_event_id": approval["id"]})
+            self.pending_path.unlink(missing_ok=True)
+            return
+        # Partial or complete approved transaction: roll forward from exact
+        # staged bytes after revalidating confinement and hashes.
+        for relative in files:
+            staged = _confined_path(self.staging_dir / proposal_id, relative)
+            if staged.is_symlink() or not staged.is_file():
+                raise BrokerError(f"staged recovery file missing: {relative}")
+            data = staged.read_bytes()
+            if _bytes_hash(data) != files[relative]["sha256"]:
+                raise BrokerError(f"staged recovery file altered: {relative}")
+            destination = _confined_path(self.canonical_dir, relative)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            _assert_no_symlinks(self.canonical_dir, relative)
+            temporary = destination.with_name(
+                destination.name + ".custody-recovery.tmp")
+            temporary.write_bytes(data)
+            os.replace(temporary, destination)
+            self.state["canonical_files"][relative] = files[relative]
+        self.state["status"] = "COMMITTED"
+        self._save_state()
+        self._append_event(
+            "COMMIT_RECOVERED", actor="custody-broker",
+            description="Recovered approved canonical transaction by "
+                        "roll-forward; provenance and approval revalidated.",
+            details={"proposal_id": proposal_id,
+                     "provenance_event_id": event["id"],
+                     "approval_event_id": approval["id"],
+                     "transaction_id": pending.get("transaction_id"),
+                     "files": files,
+                     "base": base})
         self.pending_path.unlink(missing_ok=True)
 
     def set_permission(self, actor, permission, granted):
+        self._require_intact()
+        if actor != self.state["creator"]:
+            raise BrokerError("permission actor does not match custody creator")
         if permission not in self.state["permissions"]:
             raise BrokerError(f"unknown permission: {permission}")
         self.state["permissions"][permission] = bool(granted)
@@ -505,6 +764,7 @@ class CustodyBroker:
 
     def disclose_external(self, actor, destination, description):
         """Record or refuse external disclosure. Local-only fails closed."""
+        self._require_intact()
         if self.state["local_only"] or \
                 not self.state["permissions"]["external_disclosure"]:
             self._append_event(
@@ -520,6 +780,9 @@ class CustodyBroker:
                      "vendor_retention_verified": False})
 
     def revoke_all(self, actor):
+        self._require_intact()
+        if actor != self.state["creator"]:
+            raise BrokerError("revocation actor does not match custody creator")
         for permission in self.state["permissions"]:
             self.state["permissions"][permission] = False
         self.state["local_only"] = True
@@ -539,9 +802,12 @@ class CustodyBroker:
             raise BrokerError(f"return packet destination is not empty: {output}")
         output.mkdir(parents=True, exist_ok=True)
         for relative in self.state["canonical_files"]:
+            source = _confined_path(self.canonical_dir, relative)
+            if source.is_symlink():
+                raise BrokerError(f"canonical symlink refused: {relative}")
             destination = output / "canonical" / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(self.canonical_dir / relative, destination)
+            destination.write_bytes(source.read_bytes())
         shutil.copy2(self.ledger_path, output / "ledger.jsonl")
         shutil.copy2(self.state_path, output / "custody-state.json")
         unresolved = [
@@ -580,13 +846,31 @@ class CustodyBroker:
             "",
         ])
         (output / "RETURN.md").write_text("\n".join(lines), encoding="utf-8")
+        manifest_files = {}
+        for path in sorted(output.rglob("*")):
+            if path.is_file():
+                relative = path.relative_to(output).as_posix()
+                data = path.read_bytes()
+                manifest_files[relative] = {
+                    "sha256": _bytes_hash(data), "bytes": len(data)}
+        manifest = {
+            "schema": "creation-custody-packet/1",
+            "project_id": self.state["project_id"],
+            "ledger_sequence": self.state["ledger_sequence"],
+            "ledger_head": self.state["ledger_head"],
+            "files": manifest_files,
+            "evaluator_status": "OPEN",
+        }
+        (output / "packet-manifest.json").write_text(
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8")
         ok, problems = verify_return_packet(output)
         if not ok:
             raise BrokerError("return packet verification failed: " +
                               "; ".join(problems))
         self._append_event(
             "RETURN_PACKET_BUILT", actor=actor,
-            description="Return packet assembled and independently verified.",
+            description="Return packet assembled and verified by separate verifier module.",
             details={"packet": str(output)})
         if self.state["status"] in ("COMMITTED", "READY", "EXECUTING", "STAGED"):
             # RETURNED is reachable directly only from COMMITTED in the
@@ -598,46 +882,13 @@ class CustodyBroker:
 
 
 def verify_return_packet(packet_dir):
-    """Independent read-only packet verification."""
-    packet = Path(packet_dir)
-    problems = []
-    state_path = packet / "custody-state.json"
-    ledger_path = packet / "ledger.jsonl"
-    if not state_path.is_file():
-        return False, ["custody-state.json missing"]
-    if not ledger_path.is_file():
-        return False, ["ledger.jsonl missing"]
-    state = json.loads(state_path.read_text(encoding="utf-8"))
-    for relative, item in state.get("canonical_files", {}).items():
-        path = packet / "canonical" / relative
-        if not path.is_file():
-            problems.append(f"{relative}: missing from packet")
-        elif _file_hash(path) != item["sha256"] or \
-                path.stat().st_size != item["bytes"]:
-            problems.append(f"{relative}: packet hash mismatch")
-    prev = GENESIS
-    events = [json.loads(line) for line in
-              ledger_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    for index, event in enumerate(events, start=1):
-        if event.get("sequence") != index:
-            problems.append(f"event {index}: sequence mismatch")
-        if event.get("prev_hash") != prev:
-            problems.append(f"event {index}: prev_hash mismatch")
-        expect = _hash({k: v for k, v in event.items() if k != "event_hash"})
-        if event.get("event_hash") != expect:
-            problems.append(f"event {index}: event_hash mismatch")
-        prev = event.get("event_hash", prev)
-    proposal_ids = {
-        event["details"].get("proposal_id")
-        for event in events
-        if event["kind"] in ("AI_PROPOSAL", "CREATOR_CORRECTION")
-    }
-    for event in events:
-        if event["kind"] in ("CANONICAL_COMMIT", "COMMIT_RECOVERED"):
-            if event["details"].get("proposal_id") not in proposal_ids:
-                problems.append(
-                    f"commit event {event['sequence']}: provenance missing")
-    return not problems, problems
+    """Delegate to separately implemented verifier module."""
+    try:
+        from custody_verifier import verify_return_packet as _verify
+    except ImportError:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from custody_verifier import verify_return_packet as _verify
+    return _verify(packet_dir)
 
 
 def _read_files(paths):
@@ -684,11 +935,16 @@ def main(argv=None):
     p.add_argument("--description", required=True)
     p.add_argument("files", nargs="+")
 
+    p = sub.add_parser("approve")
+    p.add_argument("project")
+    p.add_argument("proposal_id")
+    p.add_argument("--actor", required=True)
+
     p = sub.add_parser("commit")
     p.add_argument("project")
     p.add_argument("proposal_id")
     p.add_argument("--actor", required=True)
-    p.add_argument("--creator-approved", action="store_true")
+    p.add_argument("--approval-token", required=True)
 
     p = sub.add_parser("verify")
     p.add_argument("project")
@@ -734,10 +990,12 @@ def main(argv=None):
                     _read_files(args.files))
                 print(json.dumps({"proposal_id": correction_id, "event": event},
                                  indent=2))
+            elif args.command == "approve":
+                print(broker.issue_approval(args.proposal_id, args.actor))
             elif args.command == "commit":
                 print(json.dumps(broker.commit(
                     args.proposal_id, args.actor,
-                    creator_approved=args.creator_approved), indent=2))
+                    approval_token=args.approval_token), indent=2))
             elif args.command == "verify":
                 ok, problems = broker.verify()
                 print("VERIFIED" if ok else "INVALID: " + "; ".join(problems))

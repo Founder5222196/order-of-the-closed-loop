@@ -25,6 +25,11 @@ class CustodyBrokerTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def commit(self, proposal_id):
+        token = self.broker.issue_approval(proposal_id, "Creator")
+        return self.broker.commit(
+            proposal_id, "Creator", approval_token=token)
+
     def stage(self, content="creator draft\nAI proposal\n"):
         self.broker.authorize_run("Creator", "Edit the draft")
         return self.broker.stage_proposal(
@@ -49,8 +54,7 @@ class CustodyBrokerTests(unittest.TestCase):
 
     def test_approved_commit_is_mediated_and_recorded(self):
         proposal_id, _ = self.stage()
-        event = self.broker.commit(
-            proposal_id, "Creator", creator_approved=True)
+        event = self.commit(proposal_id)
         self.assertEqual(event["kind"], "CANONICAL_COMMIT")
         self.assertEqual(
             (self.root / "canonical" / "work.md").read_text(),
@@ -66,7 +70,7 @@ class CustodyBrokerTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any("outside broker" in p for p in problems))
         with self.assertRaises(cb.BrokerError):
-            self.broker.commit(proposal_id, "Creator", creator_approved=True)
+            self.commit(proposal_id)
 
     def test_provenance_omission_refused(self):
         with self.assertRaises(cb.BrokerError):
@@ -108,7 +112,7 @@ class CustodyBrokerTests(unittest.TestCase):
         self.assertEqual(
             (self.root / "staging" / proposal_id / "work.md").read_text(),
             "creator draft\nAI proposal\n")
-        self.broker.commit(correction_id, "Creator", creator_approved=True)
+        self.commit(correction_id)
         self.assertEqual(
             (self.root / "canonical" / "work.md").read_text(),
             "creator draft\ncorrected scene\n")
@@ -133,7 +137,7 @@ class CustodyBrokerTests(unittest.TestCase):
 
     def test_return_packet_independently_verified(self):
         proposal_id, _ = self.stage()
-        self.broker.commit(proposal_id, "Creator", creator_approved=True)
+        self.commit(proposal_id)
         packet = self.broker.build_return_packet(
             Path(self.tmp.name) / "packet", "Creator")
         ok, problems = cb.verify_return_packet(packet)
@@ -153,14 +157,21 @@ class CustodyBrokerTests(unittest.TestCase):
 
     def test_crash_recovery_completed_write(self):
         proposal_id, event = self.stage()
+        self.broker.issue_approval(proposal_id, "Creator")
+        approval = self.broker.events()[-1]
         proposed = event["details"]["files"]
         pending = {
+            "schema": "custody-pending-commit/1",
+            "transaction_id": "test-transaction",
             "proposal_id": proposal_id,
             "provenance_event_id": event["id"],
+            "approval_event_id": approval["id"],
             "files": proposed,
             "base": event["details"]["base"],
             "actor": "Creator",
+            "created_at": "2026-12-21T00:00:00+00:00",
         }
+        pending["pending_hash"] = cb._hash(pending)
         (self.root / "pending-commit.json").write_text(json.dumps(pending))
         (self.root / "canonical" / "work.md").write_text(
             "creator draft\nAI proposal\n", encoding="utf-8")
@@ -173,13 +184,20 @@ class CustodyBrokerTests(unittest.TestCase):
 
     def test_crash_recovery_aborted_write(self):
         proposal_id, event = self.stage()
+        self.broker.issue_approval(proposal_id, "Creator")
+        approval = self.broker.events()[-1]
         pending = {
+            "schema": "custody-pending-commit/1",
+            "transaction_id": "test-transaction",
             "proposal_id": proposal_id,
             "provenance_event_id": event["id"],
+            "approval_event_id": approval["id"],
             "files": event["details"]["files"],
             "base": event["details"]["base"],
             "actor": "Creator",
+            "created_at": "2026-12-21T00:00:00+00:00",
         }
+        pending["pending_hash"] = cb._hash(pending)
         (self.root / "pending-commit.json").write_text(json.dumps(pending))
         recovered = cb.CustodyBroker(self.root)
         self.assertIn("COMMIT_ABORTED",

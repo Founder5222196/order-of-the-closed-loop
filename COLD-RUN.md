@@ -53,7 +53,7 @@ From the repository root:
 
 ```bash
 python3 tools/cold_run_demo.py --output-dir /tmp/creation-custody-cold-run
-python3 tools/custody_broker.py verify-packet \
+python3 tools/custody_verifier.py \
   /tmp/creation-custody-cold-run/return-packet
 python3 -m unittest discover -s tests
 ```
@@ -68,7 +68,7 @@ The demo creates a fresh project and performs:
 6. local-only external disclosure refused;
 7. Model B proposal staged under the same custody rules;
 8. creator-approved correction committed through the broker;
-9. return packet assembled and independently verified;
+9. return packet assembled and checked by separately implemented verifier;
 10. direct same-user canonical write attempted after return, detected by
     verification, and recorded as a boundary limitation rather than
     prevention.
@@ -80,11 +80,21 @@ and return packet. It refuses a non-empty output directory.
 
 ### V1 may claim
 
-- Broker-mediated unapproved canonical commits are refused.
+- Broker-mediated canonical commits without a valid one-time approval token
+  bound to exact proposal files/base are refused; Boolean approval assertions
+  authorize nothing.
+- Symlink escapes from canonical/staging custody paths are refused.
+- Custody state permissions and canonical inventory must match ledger-derived
+  state; ledger truncation against the state checkpoint is detected.
+- Invalid, empty, or provenance-mismatched pending commits are refused;
+  partial approved transactions roll forward from exact staged bytes.
 - Local-only disclosure is refused inside mediated broker operations.
-- Retrieval returns FOUND, MISS, or CONFLICT receipts.
+- Retrieval returns FOUND, MISS, or CONFLICT receipts; FOUND hash matches
+  returned bytes.
 - Creator corrections remain separate from original AI proposals.
-- Completion through the broker requires a verified return packet.
+- Return packets are checked by a separately implemented verifier module for
+  completeness, extra files, state/ledger binding, and exact
+  proposal/approval/commit inventory.
 - Model switching does not itself transfer custody.
 - Direct same-user canonical modification is detected and causes refusal to
   proceed.
@@ -92,6 +102,13 @@ and return packet. It refuses a non-empty output directory.
 ### V1 may not claim
 
 - Direct same-user filesystem writes are physically prevented.
+- A hostile same-user operator who replaces state, ledger, executable, and
+  packet together is defeated without an external checkpoint or OS/key
+  boundary.
+- Approval-token issuance authenticates the human creator against a hostile
+  local operator; it prevents Boolean-only, stale, and replayed approval.
+- Multi-file replacement is instantaneously atomic; recovery is roll-forward
+  after interruption.
 - Unauthorized network egress is prevented outside mediated operations.
 - A vendor did not retain or reuse disclosed material.
 - Every relevant event was recorded.
