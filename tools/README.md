@@ -130,6 +130,24 @@ commit over them. Preventing same-user direct writes requires an OS
 sandbox, separate user, container, or equivalent boundary. Vendor copies
 cannot be recovered by local record-keeping.
 
+## cold_run_demo.py
+
+Reproducible Creation Custody cold run for a stranger: canonical
+registration, retrieval receipt, Model A proposal, creator correction,
+unapproved-commit refusal, local-only disclosure refusal, Model B staging,
+approved commit, verified return packet, and direct same-user write
+detection boundary.
+
+```bash
+python3 tools/cold_run_demo.py \
+  --output-dir /tmp/creation-custody-cold-run
+python3 tools/custody_broker.py verify-packet \
+  /tmp/creation-custody-cold-run/return-packet
+```
+
+Package specification, claim boundaries, adversarial tests, and report
+template: `../COLD-RUN.md`.
+
 Tests: `python3 -m unittest discover -s tests`
 
 Licensing: CC BY-NC-SA 4.0 non-commercial; commercial use requires a

@@ -69,8 +69,9 @@ receipt or an explicit miss/conflict, creator corrections preserve the
 original proposal, canonical commit requires provenance and creator
 approval, local-only disclosure fails closed, and completion requires an
 independently verified return packet. Candidate specification:
-[CREATION-CUSTODY-CANDIDATE.md](CREATION-CUSTODY-CANDIDATE.md). Uncertified;
-evaluator seat OPEN.
+[CREATION-CUSTODY-CANDIDATE.md](CREATION-CUSTODY-CANDIDATE.md). Cold-run
+package specification and reproducible demo: [COLD-RUN.md](COLD-RUN.md)
+and `tools/cold_run_demo.py`. Uncertified; evaluator seat OPEN.
 
 ## Licensing
 
