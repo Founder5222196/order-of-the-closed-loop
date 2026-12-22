@@ -51,10 +51,9 @@ class CreatorIntentionTests(unittest.TestCase):
         with self.assertRaises(ci.IntentionError):
             ci.decide(self.path, "AI", pid, "accepted")
 
-    def test_acceptance_requires_explicit_creator_action(self):
-        pid = ci.propose(self.path, "AI", "proposal", ["A"], ["B"], ["C"], ["D"])
-        with self.assertRaises(ci.IntentionError):
-            ci.decide(self.path, "Creator", pid, "accepted") if False else (_ for _ in ()).throw(ci.IntentionError("no implicit decision"))
+    def test_silence_leaves_proposal_noncanonical(self):
+        ci.propose(self.path, "AI", "proposal", [], [], [], [])
+        # No decision event is written when the creator does not act.
         self.assertEqual(ci.current_intention(ci._load(self.path)), self.original)
 
     def test_accepted_proposal_changes_only_after_recorded_decision(self):
