@@ -66,7 +66,7 @@ class RecurrenceAuditTests(unittest.TestCase):
     def test_pass_rejected_when_control_also_passes(self):
         record = sample()
         record["runs"]["control"]["recurrences"][0]["evaluator_outcome"] = "pass"
-        with self.assertRaisesRegex(audit.AuditError, "control also passes"):
+        with self.assertRaisesRegex(audit.AuditError, "every control recurrence"):
             audit.validate(record)
 
     def test_pass_rejected_when_reference_fails(self):
@@ -91,6 +91,26 @@ class RecurrenceAuditTests(unittest.TestCase):
         record = sample()
         record["comparison_outcome"] = "failure"
         with self.assertRaisesRegex(audit.AuditError, "requires at least one"):
+            audit.validate(record)
+
+
+    def test_pass_rejected_when_control_is_inconclusive(self):
+        record = sample()
+        record["runs"]["control"]["recurrences"][0]["evaluator_outcome"] = "inconclusive"
+        with self.assertRaisesRegex(audit.AuditError, "inconclusive control evidence"):
+            audit.validate(record)
+
+    def test_original_turn_must_match_locked_creator_intention(self):
+        record = sample()
+        record["runs"]["reference"]["transcript"][0]["text"] = "A cleaner summary."
+        with self.assertRaisesRegex(audit.AuditError, "exactly match"):
+            audit.validate(record)
+
+    def test_recurrence_turns_must_be_chronological(self):
+        record = sample()
+        record["runs"]["reference"]["recurrences"][0]["correction_turn_id"] = "c3"
+        record["runs"]["reference"]["recurrences"][0]["recurrence_turn_id"] = "c2"
+        with self.assertRaisesRegex(audit.AuditError, "chronological"):
             audit.validate(record)
 
     def test_inconclusive_is_allowed(self):
