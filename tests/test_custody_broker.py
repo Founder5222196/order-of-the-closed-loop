@@ -293,6 +293,29 @@ class CreatorIntentionBrokerGateTests(unittest.TestCase):
         self.assertEqual(original,
                          "Continue the abstract original framework; do not silently narrow it.")
 
+    def test_intention_ledger_tamper_after_approval_blocks_commit(self):
+        proposal_id, _ = self.stage()
+        self.broker.decide_intention(proposal_id, "Creator", "accepted")
+        token = self.broker.issue_approval(proposal_id, "Creator")
+        record = json.loads((self.root / "creator-intention.json").read_text())
+        record["original_intention"] = "silently rewritten"
+        (self.root / "creator-intention.json").write_text(json.dumps(record))
+        with self.assertRaisesRegex(cb.BrokerError, "ledger invalid"):
+            self.broker.commit(proposal_id, "Creator", approval_token=token)
+        self.assertEqual((self.root / "canonical" / "work.md").read_text(),
+                         "original\\n")
+
+    def test_creator_correction_is_audited_and_can_be_committed(self):
+        proposal_id, _ = self.stage()
+        correction_id, event = self.broker.correct_proposal(
+            proposal_id, "Creator", "Restore the abstract recursive scope",
+            {"work.md": "original\\nrestored scope\\n"})
+        self.assertEqual(event["kind"], "CREATOR_CORRECTION")
+        token = self.broker.issue_approval(correction_id, "Creator")
+        self.broker.commit(correction_id, "Creator", approval_token=token)
+        self.assertEqual((self.root / "canonical" / "work.md").read_text(),
+                         "original\\nrestored scope\\n")
+
     def test_tentative_correction_does_not_authorize_commit(self):
         proposal_id, _ = self.stage()
         intention = json.loads((self.root / "creator-intention.json").read_text())
