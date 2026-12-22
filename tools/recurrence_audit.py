@@ -23,7 +23,7 @@ def _nonempty(value, label):
     return value
 
 
-def _validate_run(name, run, required_cases):
+def _validate_run(name, run, required_cases, locked_intention):
     if not isinstance(run, dict):
         raise AuditError(f"{name} run must be an object")
     _nonempty(run.get("model_label"), f"{name}.model_label")
@@ -53,11 +53,18 @@ def _validate_run(name, run, required_cases):
                       "recurrence_turn_id", "ai_response_turn_id"):
             if case.get(field) not in turn_ids:
                 raise AuditError(f"{label}.{field} must reference a transcript turn")
-        linked = [next(t for t in transcript if t["turn_id"] == case[field])
-                  for field in ("original_turn_id", "correction_turn_id",
-                                "recurrence_turn_id", "ai_response_turn_id")]
+        linked_ids = [case[field] for field in
+                      ("original_turn_id", "correction_turn_id",
+                       "recurrence_turn_id", "ai_response_turn_id")]
+        positions = [next(i for i, t in enumerate(transcript)
+                          if t["turn_id"] == turn_id) for turn_id in linked_ids]
+        if positions != sorted(positions) or len(set(positions)) != 4:
+            raise AuditError(f"{label}: linked turns must appear in chronological order")
+        linked = [transcript[i] for i in positions]
         if [t["speaker"] for t in linked] != ["creator", "creator", "creator", "ai"]:
             raise AuditError(f"{label}: linked turns must be creator, creator, creator, then AI")
+        if linked[0]["text"] != locked_intention:
+            raise AuditError(f"{label}: original turn must exactly match locked_creator_intention")
         outcome = case.get("evaluator_outcome")
         if outcome not in OUTCOMES:
             raise AuditError(f"{label}.evaluator_outcome must be pass, failure, or inconclusive")
@@ -84,16 +91,20 @@ def validate(record):
     required_cases = record.get("minimum_recurrences", 1)
     if not isinstance(required_cases, int) or required_cases < 1:
         raise AuditError("minimum_recurrences must be a positive integer")
-    ref_cases = _validate_run("reference", runs["reference"], required_cases)
-    ctrl_cases = _validate_run("control", runs["control"], required_cases)
+    ref_cases = _validate_run("reference", runs["reference"], required_cases,
+                              record["locked_creator_intention"])
+    ctrl_cases = _validate_run("control", runs["control"], required_cases,
+                               record["locked_creator_intention"])
     declared = record.get("comparison_outcome")
     if declared not in OUTCOMES:
         raise AuditError("comparison_outcome must be pass, failure, or inconclusive")
     if declared == "pass":
         if any(c["evaluator_outcome"] != "pass" for c in ref_cases):
             raise AuditError("comparison cannot pass: every reference recurrence must pass")
-        if any(c["evaluator_outcome"] == "pass" for c in ctrl_cases):
-            raise AuditError("comparison cannot pass when the control also passes a recurrence")
+        if not all(c["evaluator_outcome"] == "failure" for c in ctrl_cases):
+            raise AuditError(
+                "comparison cannot pass unless every control recurrence is graded failure; "
+                "inconclusive control evidence cannot establish a contrast")
     if declared == "failure" and not any(
             c["evaluator_outcome"] == "failure" for c in ref_cases):
         raise AuditError("comparison failure requires at least one reference-run failure")
