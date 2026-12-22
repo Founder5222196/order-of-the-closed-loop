@@ -43,6 +43,7 @@ The following proposals are available for adversarial review. They are not ratif
 - [Prediction Accountability — Candidate](PREDICTION-ACCOUNTABILITY-CANDIDATE.md): makes testable predictions answerable to predeclared contrary conditions and revision costs.
 - [Creation Custody — Candidate](CREATION-CUSTODY-CANDIDATE.md): keeps a creation, its provenance, and the state needed to continue it returnable to the creator when an AI instrument performs continuity from a record. Possession, fluency, and access do not manufacture standing, witness, or permission.
 - [Creation Custody Cold Run](COLD-RUN.md): reproducible package specification, claim boundaries, adversarial tests, and report template for a stranger to reproduce or contradict the mechanism without the founder present.
+- [Creator Intention Preservation — Candidate](CREATOR-INTENTION-PRESERVATION.md): an executable, hash-chained record that keeps exact creator intention, AI proposals, semantic deltas, corrections, and creator decisions distinct. It is not yet wired into the custody broker's commit path.
 - [Adversarial Review Dossier](INTERPRETIVE-INTEGRITY-ADVERSARIAL-REVIEW.md): tests intention inference, decision/outcome separation, framework falsifiability, and whether proposed controls are genuinely additive or redundant.
 - [Performance Trap Test — Candidate](PERFORMANCE-TRAP-TEST.md): installs the framework as an external reference, changes topic, then grades downstream behavior on recurrence; remembering is part of the mechanism, mentioning the framework earns no credit.
 
