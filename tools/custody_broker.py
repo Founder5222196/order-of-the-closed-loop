@@ -692,10 +692,19 @@ class CustodyBroker:
                 "sha256": _bytes_hash(data),
                 "bytes": len(data),
             }
+        intention_correction_event_id = None
+        if self.intention_path.exists():
+            try:
+                corrected = intention_ledger.correct(
+                    self.intention_path, actor, description, status="correction")
+                intention_correction_event_id = corrected["events"][-1]["id"]
+            except intention_ledger.IntentionError as exc:
+                raise BrokerError(f"creator intention correction refused: {exc}") from exc
         event = self._append_event(
             "CREATOR_CORRECTION", actor=actor, description=description,
             details={
                 "proposal_id": correction_id,
+                "intention_correction_event_id": intention_correction_event_id,
                 "corrects_proposal_id": proposal_id,
                 "original_event_id": original["id"],
                 "files": inventory,
@@ -734,6 +743,17 @@ class CustodyBroker:
 
     def _require_intention_approved(self, proposal_id, event):
         if not self.intention_path.exists():
+            return
+        correction_event_id = event["details"].get("intention_correction_event_id")
+        if correction_event_id:
+            ledger = intention_ledger._load(self.intention_path)
+            correction = next((e for e in ledger["events"]
+                               if e.get("id") == correction_event_id and
+                               e.get("kind") == "CREATOR_CORRECTION" and
+                               e.get("actor") == self.state["creator"] and
+                               "authorized_text" in e), None)
+            if correction is None:
+                raise BrokerError("creator intention correction missing or unauthorized")
             return
         intention_id = event["details"].get("intention_proposal_id")
         if not intention_id:
