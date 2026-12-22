@@ -44,6 +44,11 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+try:
+    import creator_intention as intention_ledger
+except ImportError:  # package-style import
+    from tools import creator_intention as intention_ledger
+
 SCHEMA = "custody-broker/1"
 GENESIS = "0" * 64
 STATES = (
@@ -176,6 +181,7 @@ class CustodyBroker:
         self.ledger_path = self.root / "ledger.jsonl"
         self.state_path = self.root / "custody-state.json"
         self.pending_path = self.root / "pending-commit.json"
+        self.intention_path = self.root / "creator-intention.json"
         self.lock_path = self.root / ".custody.lock"
         if not self.state_path.is_file():
             raise BrokerError(f"no custody record at {self.root}")
@@ -185,7 +191,8 @@ class CustodyBroker:
             self._recover_pending_commit()
 
     @classmethod
-    def init(cls, project_dir, creator, title, files=None, local_only=True):
+    def init(cls, project_dir, creator, title, files=None, local_only=True,
+             intention=None):
         root = Path(project_dir)
         if root.is_symlink():
             raise BrokerError("symlinked project root refused")
@@ -194,10 +201,12 @@ class CustodyBroker:
         shell.root = root
         shell.lock_path = root / ".custody.lock"
         with shell._project_lock():
-            return cls._init_locked(root, creator, title, files, local_only)
+            return cls._init_locked(root, creator, title, files, local_only,
+                                    intention)
 
     @classmethod
-    def _init_locked(cls, root, creator, title, files=None, local_only=True):
+    def _init_locked(cls, root, creator, title, files=None, local_only=True,
+                     intention=None):
         if root.is_symlink():
             raise BrokerError("symlinked project root refused")
         existing = {entry.name for entry in root.iterdir()}
@@ -246,9 +255,12 @@ class CustodyBroker:
         broker.ledger_path = root / "ledger.jsonl"
         broker.state_path = root / "custody-state.json"
         broker.pending_path = root / "pending-commit.json"
+        broker.intention_path = root / "creator-intention.json"
         broker.lock_path = root / ".custody.lock"
         broker._initializing = True
         broker.state = state
+        if intention is not None:
+            intention_ledger.create(broker.intention_path, state["creator"], intention)
         broker._append_event("CUSTODY_OPENED", actor=state["creator"],
                              description="Canonical project registered locally.",
                              details={
@@ -564,7 +576,7 @@ class CustodyBroker:
             details={"local_only": self.state["local_only"]})
 
     @_locked
-    def stage_proposal(self, actor, description, files):
+    def stage_proposal(self, actor, description, files, intention=None):
         """Write model output to staging only. Canonical state is untouched."""
         self._require_intact()
         if self.state["status"] not in ("EXECUTING", "STAGED", "COMMITTED",
@@ -587,10 +599,25 @@ class CustodyBroker:
                 "bytes": len(data),
             }
             base[relative] = self.state["canonical_files"].get(relative)
+        intention_proposal_id = None
+        if self.intention_path.exists():
+            if not isinstance(intention, dict):
+                raise BrokerError("creator-intention metadata required for this project")
+            try:
+                intention_proposal_id = intention_ledger.propose(
+                    self.intention_path, actor,
+                    intention.get("proposal", description),
+                    intention.get("preserves"), intention.get("changes"),
+                    intention.get("losses"), intention.get("unresolved"),
+                    intention.get("claims_equivalent", False),
+                    intention.get("equivalence_basis", ""))
+            except intention_ledger.IntentionError as exc:
+                raise BrokerError(f"intention proposal refused: {exc}") from exc
         event = self._append_event(
             "AI_PROPOSAL", actor=actor, description=description,
             details={"proposal_id": proposal_id, "files": inventory,
-                     "base": base, "decision": "undecided"})
+                     "base": base, "decision": "undecided",
+                     "intention_proposal_id": intention_proposal_id})
         self._transition("STAGED")
         return proposal_id, event
 
@@ -686,6 +713,41 @@ class CustodyBroker:
         raise BrokerError(f"no provenance event for proposal {proposal_id}")
 
     @_locked
+    def decide_intention(self, proposal_id, actor, decision, revised_text=None):
+        """Record the creator's explicit intention decision for a staged proposal."""
+        self._require_intact()
+        event = self._proposal_event(proposal_id)
+        intention_id = event["details"].get("intention_proposal_id")
+        if not self.intention_path.exists() or not intention_id:
+            raise BrokerError("proposal has no bound creator-intention record")
+        try:
+            intention_ledger.decide(self.intention_path, actor, intention_id,
+                                    decision, revised_text)
+        except intention_ledger.IntentionError as exc:
+            raise BrokerError(f"intention decision refused: {exc}") from exc
+        self._append_event("INTENTION_DECISION", actor=actor,
+                           description=f"Creator intention decision: {decision}.",
+                           details={"proposal_id": proposal_id,
+                                    "intention_proposal_id": intention_id,
+                                    "decision": decision})
+        return decision
+
+    def _require_intention_approved(self, proposal_id, event):
+        if not self.intention_path.exists():
+            return
+        intention_id = event["details"].get("intention_proposal_id")
+        if not intention_id:
+            raise BrokerError("canonical commit refused: no intention proposal bound")
+        ok, problems = intention_ledger.verify(self.intention_path)
+        if not ok:
+            raise BrokerError("creator-intention ledger invalid: " + "; ".join(problems))
+        decisions = [e for e in intention_ledger._load(self.intention_path)["events"]
+                     if e.get("proposal_id") == intention_id and
+                     e.get("kind") == "CREATOR_DECISION"]
+        if not decisions or decisions[-1].get("decision") not in ("accepted", "revised"):
+            raise BrokerError("canonical commit refused: explicit creator acceptance/revision of intention required")
+
+    @_locked
     def issue_approval(self, proposal_id, actor, expires_minutes=15):
         """Issue a one-time approval token bound to exact proposal content.
 
@@ -700,6 +762,7 @@ class CustodyBroker:
         if actor != self.state["creator"]:
             raise BrokerError("approval actor does not match custody creator")
         event = self._proposal_event(proposal_id)
+        self._require_intention_approved(proposal_id, event)
         files = event["details"].get("files", {})
         base = event["details"].get("base", {})
         if not files:
@@ -774,6 +837,7 @@ class CustodyBroker:
                 "grants no write")
         self._require_intact()
         event = self._proposal_event(proposal_id)
+        self._require_intention_approved(proposal_id, event)
         files = event["details"].get("files", {})
         base = event["details"].get("base", {})
         if approval["details"].get("provenance_event_id") != event["id"] or \
