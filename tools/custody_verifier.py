@@ -87,7 +87,8 @@ def verify_return_packet(packet_dir):
     if not isinstance(state.get("canonical_files", {}), dict) or \
             not isinstance(manifest.get("files"), dict):
         return False, problems + ["packet inventories must be JSON objects"]
-    if not isinstance(receipt.get("finalization_event"), dict):
+    if not isinstance(receipt.get("finalization_event"), dict) or \
+            not isinstance(receipt["finalization_event"].get("details", {}), dict):
         return False, problems + ["finalization event must be an object"]
 
     expected_files = set(required)
@@ -139,7 +140,8 @@ def verify_return_packet(packet_dir):
     if events:
         if state.get("ledger_sequence") != len(events):
             problems.append("ledger checkpoint sequence mismatch")
-        if state.get("ledger_head") != events[-1].get("event_hash"):
+        last_event = events[-1] if isinstance(events[-1], dict) else {}
+        if state.get("ledger_head") != last_event.get("event_hash"):
             problems.append("ledger checkpoint head mismatch")
         if manifest.get("ledger_sequence") != len(events):
             problems.append("packet manifest ledger sequence mismatch")
@@ -160,6 +162,7 @@ def verify_return_packet(packet_dir):
         problems.append("finalization receipt evaluator_status mismatch")
     if final_event.get("kind") != "RETURN_PACKET_BUILT" or \
             final_event.get("prev_hash") != manifest.get("ledger_head") or \
+            not isinstance(manifest.get("ledger_sequence"), int) or \
             final_event.get("sequence") != manifest.get("ledger_sequence", 0) + 1 or \
             final_event.get("details", {}).get("manifest_sha256") != manifest_hash:
         problems.append("finalization event does not bind packet manifest")
@@ -181,8 +184,10 @@ def verify_return_packet(packet_dir):
                 "creator": details.get("creator"),
                 "title": details.get("title"),
                 "local_only": details.get("local_only"),
-                "permissions": dict(details.get("permissions", {})),
-                "canonical_files": dict(details.get("canonical_files", {})),
+                "permissions": dict(details["permissions"])
+                if isinstance(details.get("permissions"), dict) else {},
+                "canonical_files": dict(details["canonical_files"])
+                if isinstance(details.get("canonical_files"), dict) else {},
                 "status": details.get("status", "READY"),
                 "evaluator_status": details.get("evaluator_status", "OPEN"),
                 "created_at": details.get("created_at"),
@@ -273,6 +278,59 @@ def verify_return_packet(packet_dir):
                 declaration.read_bytes()).hexdigest() != \
                 derived["creation_manifest_sha256"]:
             problems.append("creation manifest does not match attachment event")
+        else:
+            try:
+                creation = json.loads(declaration.read_text(encoding="utf-8"))
+            except Exception:
+                creation = None
+            if not isinstance(creation, dict) or \
+                    creation.get("schema") != "creation-custody/1" or \
+                    creation.get("creator") != derived.get("creator") or \
+                    creation.get("title") != derived.get("title") or \
+                    creation.get("evaluator_status") != "OPEN" or \
+                    creation.get("manifest_hash") != _hash(
+                        {k: v for k, v in creation.items()
+                         if k != "manifest_hash"}):
+                problems.append("creation manifest identity/hash mismatch")
+            else:
+                prev_creation = GENESIS
+                creation_events = creation.get("events")
+                if not isinstance(creation_events, list) or not creation_events:
+                    problems.append("creation manifest event chain missing")
+                else:
+                    for creation_event in creation_events:
+                        if not isinstance(creation_event, dict) or \
+                                creation_event.get("prev_hash") != prev_creation or \
+                                creation_event.get("event_hash") != _hash(
+                                    {k: v for k, v in creation_event.items()
+                                     if k != "event_hash"}):
+                            problems.append(
+                                "creation manifest event chain invalid")
+                            break
+                        prev_creation = creation_event["event_hash"]
+                declared = {}
+                creation_files = creation.get("files")
+                if not isinstance(creation_files, list):
+                    problems.append("creation manifest inventory invalid")
+                else:
+                    for item in creation_files:
+                        if not isinstance(item, dict) or \
+                                not isinstance(item.get("path"), str):
+                            problems.append(
+                                "creation manifest inventory invalid")
+                            declared = None
+                            break
+                        relative = item["path"]
+                        if relative.startswith("canonical/"):
+                            relative = relative[len("canonical/"):]
+                        declared[relative] = {
+                            "sha256": item.get("sha256"),
+                            "bytes": item.get("bytes")}
+                    if declared is not None and \
+                            declared != derived.get("canonical_files"):
+                        problems.append(
+                            "creation manifest inventory does not match "
+                            "canonical files")
     if derived is None:
         problems.append("custody opening event missing")
     else:

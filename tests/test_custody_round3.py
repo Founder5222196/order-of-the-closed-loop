@@ -93,14 +93,13 @@ class CustodyRound3Tests(unittest.TestCase):
         self.assertTrue(problems)
 
     def test_return_packet_binds_attached_creation_manifest(self):
-        source = self.base / "source.md"
-        source.write_text("base\n")
+        source = self.root / "canonical" / "work.md"
         manifest_path = self.base / "creation.json"
         cc.create_manifest(
             manifest_path, creator="Creator", title="Work",
             intent="Finish", permitted_use="Task only",
             prohibited_use="Training", state_architecture="Local broker",
-            files=["source.md"], base=self.base)
+            files=["work.md"], base=self.root / "canonical")
         self.broker.attach_creation_manifest(manifest_path, "Creator")
         packet = self.broker.build_return_packet(self.base / "packet", "Creator")
         self.assertTrue((packet / "creation-manifest.json").is_file())
@@ -109,14 +108,13 @@ class CustodyRound3Tests(unittest.TestCase):
 
 
     def test_attached_manifest_removal_blocks_packet(self):
-        source = self.base / "source.md"
-        source.write_text("base\n")
+        source = self.root / "canonical" / "work.md"
         manifest_path = self.base / "creation.json"
         cc.create_manifest(
             manifest_path, creator="Creator", title="Work",
             intent="Finish", permitted_use="Task only",
             prohibited_use="Training", state_architecture="Local broker",
-            files=["source.md"], base=self.base)
+            files=["work.md"], base=self.root / "canonical")
         self.broker.attach_creation_manifest(manifest_path, "Creator")
         (self.root / "creation-manifest.json").unlink()
         with self.assertRaises(cb.BrokerError):

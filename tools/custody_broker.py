@@ -200,7 +200,8 @@ class CustodyBroker:
     def _init_locked(cls, root, creator, title, files=None, local_only=True):
         if root.is_symlink():
             raise BrokerError("symlinked project root refused")
-        if any(root.iterdir()):
+        existing = {entry.name for entry in root.iterdir()}
+        if existing - {".custody.lock"}:
             raise BrokerError(f"project directory is not empty: {root}")
         (root / "canonical").mkdir(parents=True, exist_ok=True)
         (root / "staging").mkdir(parents=True, exist_ok=True)
@@ -1073,6 +1074,7 @@ class CustodyBroker:
         except Exception as exc:
             raise BrokerError(f"creation manifest invalid JSON: {exc}") from exc
         if not isinstance(manifest, dict) or \
+                manifest.get("schema") != "creation-custody/1" or \
                 manifest.get("creator") != self.state["creator"] or \
                 manifest.get("title") != self.state["title"] or \
                 manifest.get("evaluator_status") != "OPEN" or \
@@ -1080,6 +1082,38 @@ class CustodyBroker:
                     {k: v for k, v in manifest.items()
                      if k != "manifest_hash"}):
             raise BrokerError("creation manifest identity/hash mismatch")
+        events = manifest.get("events")
+        if not isinstance(events, list) or not events:
+            raise BrokerError("creation manifest event chain missing")
+        prev = GENESIS
+        for event in events:
+            if not isinstance(event, dict) or event.get("prev_hash") != prev or \
+                    event.get("event_hash") != _hash(
+                        {k: v for k, v in event.items()
+                         if k != "event_hash"}):
+                raise BrokerError("creation manifest event chain invalid")
+            prev = event["event_hash"]
+        declared = {}
+        files = manifest.get("files")
+        if not isinstance(files, list):
+            raise BrokerError("creation manifest inventory invalid")
+        for item in files:
+            if not isinstance(item, dict) or \
+                    not isinstance(item.get("path"), str) or \
+                    not isinstance(item.get("sha256"), str) or \
+                    not isinstance(item.get("bytes"), int):
+                raise BrokerError("creation manifest inventory invalid")
+            relative = item["path"]
+            if relative.startswith("canonical/"):
+                relative = relative[len("canonical/"):]
+            if relative in declared or Path(relative).is_absolute() or \
+                    ".." in Path(relative).parts:
+                raise BrokerError("creation manifest inventory invalid")
+            declared[relative] = {"sha256": item["sha256"],
+                                  "bytes": item["bytes"]}
+        if declared != self.state["canonical_files"]:
+            raise BrokerError(
+                "creation manifest inventory does not match canonical files")
         destination = self.root / "creation-manifest.json"
         temporary = self.root / f".creation-manifest-{uuid.uuid4().hex}.tmp"
         _write_exclusive(temporary, data)
