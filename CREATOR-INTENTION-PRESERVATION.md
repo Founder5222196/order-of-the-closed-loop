@@ -92,13 +92,47 @@ creator and independent evaluators. Hashes detect alteration relative to the
 record; they do not prove who originally authored a statement or prevent a
 sole custodian from replacing the entire ledger and its trust anchor.
 
-The current custody broker does not automatically consult this ledger before
-canonical commit. This instrument therefore protects only workflows that
-actually route intention changes and approvals through it. Full integration
-requires the broker to bind the ledger head into each proposal/commit and
-refuse commit unless the creator decision references that exact proposal and
-base intention. Do not claim automatic AI-wide enforcement until that is
-implemented and tested in the execution path.
+## Custody broker integration
+
+Projects created with the optional `intention=` argument now activate the
+fail-closed broker gate:
+
+```python
+from tools.custody_broker import CustodyBroker
+
+broker = CustodyBroker.init(
+    "./project", creator="Creator", title="Work",
+    files={"work.md": "Original draft"},
+    intention="Paste the creator's exact original intention here.",
+)
+broker.authorize_run("Creator", "Develop the work")
+proposal_id, _ = broker.stage_proposal(
+    "AI", "Proposed edit", {"work.md": "Revised draft"},
+    intention={
+        "proposal": "AI's explicit interpretation of the intended change",
+        "preserves": ["..."], "changes": ["..."],
+        "losses": ["..."], "unresolved": ["..."],
+        "claims_equivalent": False,
+    },
+)
+# No approval token can be issued before this explicit creator decision.
+broker.decide_intention(proposal_id, "Creator", "rejected")
+```
+
+For intention-enabled projects, staging without the declared intention delta
+fails. The broker binds the intention proposal ID to its own hash-chained
+proposal event. Both approval issuance and commit re-verify the intention
+ledger and require an explicit creator `accepted` or `revised` decision.
+Rejected, undecided, and tentative states fail closed. Creator-authored
+`correct_proposal` events append an authorized correction to the intention
+ledger and remain separately recorded. Projects initialized without
+`intention=` retain their prior broker behavior for backward compatibility;
+they do not receive this semantic-intention gate.
+
+This still is not a semantic oracle. It cannot tell whether the AI's declared
+preserves/changes/losses are truthful or complete. It enforces the declared
+proposal/decision boundary and exact file approval, not model-wide behavior.
+The creator's machine and trust anchor remain part of the threat model.
 
 ## Relationship to the live Performance Trap Test
 
