@@ -45,7 +45,7 @@ python tools/creator_intention.py create intention.json \
   --intention "Paste the creator's exact original statement here."
 python tools/creator_intention.py show intention.json
 python tools/creator_intention.py verify intention.json
-python -m unittest tests.test_creator_intention -v
+python -m unittest discover -s tests -p 'test_creator_intention.py' -v
 ```
 
 Library use:
