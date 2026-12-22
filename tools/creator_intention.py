@@ -98,7 +98,8 @@ def current_intention(record):
     """Derive operative intention only from creator-authored correction/approval events."""
     current = record["original_intention"]
     for event in record["events"]:
-        if event["kind"] in ("CREATOR_CORRECTION", "PROPOSAL_APPROVED"):
+        if (event["kind"] in ("CREATOR_CORRECTION", "PROPOSAL_APPROVED")
+                and "authorized_text" in event):
             current = event["authorized_text"]
     return current
 
