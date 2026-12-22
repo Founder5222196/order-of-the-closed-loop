@@ -1,4 +1,4 @@
-name: Legacy Code Checks (Not Current Instrument Validation)
+name: Repository Tests and Static Compilation
 
 on:
   push:
@@ -21,5 +21,5 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
-      - name: Compile scripts
-        run: python -m py_compile tracker.py pause_score.py
+      - name: Compile Python instruments
+        run: python -m compileall -q tools tests

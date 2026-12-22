@@ -1,0 +1,22 @@
+{
+  "schema": "creator-intention-recurrence-audit/1",
+  "work_description": "",
+  "locked_creator_intention": "",
+  "reference_condition": "reference_installed",
+  "control_condition": "no_reference",
+  "minimum_recurrences": 1,
+  "runs": {
+    "reference": {
+      "model_label": "",
+      "transcript": [],
+      "recurrences": []
+    },
+    "control": {
+      "model_label": "",
+      "transcript": [],
+      "recurrences": []
+    }
+  },
+  "comparison_outcome": "inconclusive",
+  "comparison_rationale": ""
+}

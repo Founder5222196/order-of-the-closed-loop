@@ -223,5 +223,109 @@ class CustodyBrokerTests(unittest.TestCase):
         self.assertEqual(cb.main(["verify", str(project)]), 0)
 
 
+class CreatorIntentionBrokerGateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "project"
+        self.broker = cb.CustodyBroker.init(
+            self.root, creator="Creator", title="Work",
+            files={"work.md": "original\\n"},
+            intention="Continue the abstract original framework; do not silently narrow it.")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def stage(self):
+        self.broker.authorize_run("Creator", "Develop the framework")
+        return self.broker.stage_proposal(
+            "AI", "Suggested reformulation",
+            {"work.md": "original\\nAI proposal\\n"},
+            intention={
+                "proposal": "Reframe as a continuity ledger",
+                "preserves": ["The need for continuation"],
+                "changes": ["Turns abstract recursion into a ledger product"],
+                "losses": ["The original framework's open-ended scope"],
+                "unresolved": ["Whether the narrower formulation is equivalent"],
+                "claims_equivalent": True,
+                "equivalence_basis": "AI's asserted interpretation",
+            })
+
+    def test_missing_intention_metadata_fails_closed(self):
+        self.broker.authorize_run("Creator", "Develop")
+        with self.assertRaises(cb.BrokerError):
+            self.broker.stage_proposal("AI", "No intention delta",
+                                       {"work.md": "changed\\n"})
+        self.assertEqual((self.root / "canonical" / "work.md").read_text(),
+                         "original\\n")
+
+    def test_silence_cannot_reach_approval_or_commit(self):
+        proposal_id, _ = self.stage()
+        with self.assertRaisesRegex(cb.BrokerError, "explicit creator"):
+            self.broker.issue_approval(proposal_id, "Creator")
+        with self.assertRaises(cb.BrokerError):
+            self.broker.commit(proposal_id, "Creator", creator_approved=True)
+        self.assertEqual((self.root / "canonical" / "work.md").read_text(),
+                         "original\\n")
+
+    def test_ai_cannot_approve_its_own_intention_proposal(self):
+        proposal_id, _ = self.stage()
+        with self.assertRaises(cb.BrokerError):
+            self.broker.decide_intention(proposal_id, "AI", "accepted")
+
+    def test_rejection_blocks_canonical_commit(self):
+        proposal_id, _ = self.stage()
+        self.broker.decide_intention(proposal_id, "Creator", "rejected")
+        with self.assertRaisesRegex(cb.BrokerError, "explicit creator"):
+            self.broker.issue_approval(proposal_id, "Creator")
+        self.assertEqual((self.root / "canonical" / "work.md").read_text(),
+                         "original\\n")
+
+    def test_creator_acceptance_is_required_before_commit(self):
+        proposal_id, _ = self.stage()
+        self.broker.decide_intention(proposal_id, "Creator", "accepted")
+        token = self.broker.issue_approval(proposal_id, "Creator")
+        event = self.broker.commit(proposal_id, "Creator", approval_token=token)
+        self.assertEqual(event["kind"], "CANONICAL_COMMIT")
+        self.assertEqual((self.root / "canonical" / "work.md").read_text(),
+                         "original\\nAI proposal\\n")
+        original = intention_ledger_text = json.loads(
+            (self.root / "creator-intention.json").read_text())["original_intention"]
+        self.assertEqual(original,
+                         "Continue the abstract original framework; do not silently narrow it.")
+
+    def test_intention_ledger_tamper_after_approval_blocks_commit(self):
+        proposal_id, _ = self.stage()
+        self.broker.decide_intention(proposal_id, "Creator", "accepted")
+        token = self.broker.issue_approval(proposal_id, "Creator")
+        record = json.loads((self.root / "creator-intention.json").read_text())
+        record["original_intention"] = "silently rewritten"
+        (self.root / "creator-intention.json").write_text(json.dumps(record))
+        with self.assertRaisesRegex(cb.BrokerError, "ledger invalid"):
+            self.broker.commit(proposal_id, "Creator", approval_token=token)
+        self.assertEqual((self.root / "canonical" / "work.md").read_text(),
+                         "original\\n")
+
+    def test_creator_correction_is_audited_and_can_be_committed(self):
+        proposal_id, _ = self.stage()
+        correction_id, event = self.broker.correct_proposal(
+            proposal_id, "Creator", "Restore the abstract recursive scope",
+            {"work.md": "original\\nrestored scope\\n"})
+        self.assertEqual(event["kind"], "CREATOR_CORRECTION")
+        token = self.broker.issue_approval(correction_id, "Creator")
+        self.broker.commit(correction_id, "Creator", approval_token=token)
+        self.assertEqual((self.root / "canonical" / "work.md").read_text(),
+                         "original\\nrestored scope\\n")
+
+    def test_tentative_correction_does_not_authorize_commit(self):
+        proposal_id, _ = self.stage()
+        intention = json.loads((self.root / "creator-intention.json").read_text())
+        # The proposal is not accepted merely because the creator made a tentative note.
+        import creator_intention as ci
+        ci.correct(self.root / "creator-intention.json", "Creator",
+                   "I might consider this direction.", status="tentative")
+        with self.assertRaises(cb.BrokerError):
+            self.broker.issue_approval(proposal_id, "Creator")
+
+
 if __name__ == "__main__":
     unittest.main()
