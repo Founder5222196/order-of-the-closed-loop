@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
 import copy
+import sys
 import unittest
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import recurrence_audit as audit
 
 
